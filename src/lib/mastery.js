@@ -151,8 +151,8 @@ export function isMastered(record, now = new Date()) {
   if ((e.weakPatterns || []).length) return false;
   // Timed bar: when timed evidence exists it must itself clear 95% over a
   // meaningful sample. (Untimed-only records fall back to overall accuracy +
-  // last-session score above; the API has no timed columns yet, so timed
-  // counters live in the local cache — see learning.js.)
+  // last-session score above. Timed counters are DB-persisted since
+  // migration 0001 — see learning.js.)
   if (e.timedQuestions > 0) {
     if (e.timedQuestions < MASTERY_BAR.masteredMinQuestions) return false;
     if (e.timedCorrect / e.timedQuestions < MASTERY_BAR.masteredAccuracy) return false;

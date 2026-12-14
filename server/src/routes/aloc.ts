@@ -1,10 +1,12 @@
 import { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import { eq } from 'drizzle-orm';
-import { authMiddleware } from './auth.js';
+import { authMiddleware, adminMiddleware } from './auth.js';
 import {
   normalizeAlocQuestions,
   questionDedupKey,
+  type NormalizedQuestion,
 } from '../services/aloc.js';
+import { planSweeps, runBulkSync } from '../services/alocSync.js';
 
 // Re-exported so the normalizer is reachable/unit-testable from the route
 // module as well as from services/aloc.ts.
@@ -34,7 +36,7 @@ interface AlocStatus {
   importedCount: number;
 }
 
-let alocStatus: AlocStatus = {
+const alocStatus: AlocStatus = {
   configured: false, reachable: false, authorized: false,
   lastSuccess: null, lastFailure: null, importedCount: 0,
 };
@@ -59,10 +61,12 @@ async function alocRequest(endpoint: string, apiKey: string, params?: Record<str
 interface AlocQueryParams {
   subject?: string;
   examType?: string;
-  year?: string;
+  year?: string | number;
   /** Concept/topic search term — forwarded to ALOC and used to tag syncs. */
   search?: string;
   limit?: string | number;
+  /** 1-based page for bulk sweeps; forwarded when > 1. */
+  page?: string | number;
 }
 
 function buildAlocParams(
@@ -76,8 +80,35 @@ function buildAlocParams(
   // Concept targeting: previously `search` was read by nobody, so
   // "Quadratic Equations" practice returned any Mathematics questions.
   if (input.search) params.search = input.search;
+  const page = Number(input.page);
+  if (Number.isInteger(page) && page > 1) params.page = String(page);
   params.limit = String(clampAlocLimit(input.limit, defaultLimit));
   return params;
+}
+
+async function loadExistingKeys(subject?: string): Promise<Set<string>> {
+  const { getDb } = await import('../db/index.js');
+  const { questions: questionsTable } = await import('../db/schema/index.js');
+  const db = getDb();
+  let query = db
+    .select({ questionText: questionsTable.questionText, subject: questionsTable.subject })
+    .from(questionsTable);
+  if (subject) query = query.where(eq(questionsTable.subject, subject));
+  const rows = await query;
+  return new Set(
+    rows.map((row: any) => questionDedupKey(row.questionText || '', row.subject || '')),
+  );
+}
+
+async function insertQuestion(q: NormalizedQuestion): Promise<boolean> {
+  try {
+    const { getDb } = await import('../db/index.js');
+    const { questions: questionsTable } = await import('../db/schema/index.js');
+    await getDb().insert(questionsTable).values(q as any);
+    return true;
+  } catch {
+    return false; // e.g. constraint violation — skip row, keep importing
+  }
 }
 
 export async function alocRoutes(app: FastifyInstance) {
@@ -112,7 +143,10 @@ export async function alocRoutes(app: FastifyInstance) {
     }
   });
 
-  app.post('/api/aloc/sync', { preHandler: [authMiddleware] }, async (request: FastifyRequest, reply: FastifyReply) => {
+  // Sync writes into the shared question bank and spends ALOC quota, so
+  // it is an admin/system operation — students read questions, they do
+  // not import them. (The insert itself stays server-side direct-to-DB.)
+  app.post('/api/aloc/sync', { preHandler: [authMiddleware, adminMiddleware] }, async (request: FastifyRequest, reply: FastifyReply) => {
     const apiKey = process.env.ALOC_API_KEY;
     if (!apiKey) return reply.status(503).send({ success: false, error: 'ALOC_API_KEY not configured' });
 
@@ -184,6 +218,47 @@ export async function alocRoutes(app: FastifyInstance) {
         },
       });
     } catch (error: any) {
+      return reply.status(502).send({ success: false, error: error.message });
+    }
+  });
+  // Bulk bank build: pagination-aware subject/year/search sweeps.
+  // Body: { subjects?: string[], years?: (string|number)[], searches?: string[],
+  //         examType?, pageSize?, maxPagesPerSweep?, dryRun? }
+  // Caps live in services/alocSync.ts (60 sweeps, 100/page, 20 pages/sweep).
+  app.post('/api/aloc/sync/bulk', { preHandler: [authMiddleware] }, async (request: FastifyRequest, reply: FastifyReply) => {
+    const apiKey = process.env.ALOC_API_KEY;
+    if (!apiKey) return reply.status(503).send({ success: false, error: 'ALOC_API_KEY not configured' });
+
+    const body = (request.body as any) || {};
+    const sweeps = planSweeps({
+      subjects: Array.isArray(body.subjects) ? body.subjects.slice(0, 8) : undefined,
+      years: Array.isArray(body.years) ? body.years.slice(0, 15) : undefined,
+      searches: Array.isArray(body.searches) ? body.searches.slice(0, 20) : undefined,
+      examType: body.examType,
+    });
+
+    try {
+      const existingKeys = await loadExistingKeys(
+        sweeps.length === 1 ? sweeps[0].subject : undefined,
+      );
+      const result = await runBulkSync({
+        sweeps,
+        existingKeys,
+        pageSize: clampAlocLimit(body.pageSize, 50),
+        maxPagesPerSweep: body.maxPagesPerSweep,
+        dryRun: body.dryRun === true,
+        fetchPage: async (params) => {
+          const data = await alocRequest('/questions', apiKey, buildAlocParams(params, 50));
+          alocStatus.configured = true; alocStatus.reachable = true; alocStatus.authorized = true;
+          alocStatus.lastSuccess = new Date().toISOString();
+          return data;
+        },
+        insert: insertQuestion,
+      });
+      alocStatus.importedCount += body.dryRun === true ? 0 : result.totals.imported;
+      return reply.send({ success: true, data: result });
+    } catch (error: any) {
+      alocStatus.configured = true; alocStatus.lastFailure = new Date().toISOString();
       return reply.status(502).send({ success: false, error: error.message });
     }
   });

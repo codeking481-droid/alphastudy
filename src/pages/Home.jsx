@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef, useCallback } from "react";
 import { Link } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
-import { Sparkles, Volume2, VolumeX, Notebook, Menu, History, Trash2, Plus } from "lucide-react";
+import { Sparkles, Volume2, VolumeX, Notebook, Menu, History, Trash2, Plus, Timer, Gauge } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from "@/components/ui/sheet";
@@ -39,6 +39,31 @@ function saveLocal(msgs) {
 }
 
 let _msgId = Date.now();
+
+/**
+ * One chat message. `action` launches a portal (ActionCard shape),
+ * `note_offer` is a saveable note, `report` is an evidence report —
+ * all optional; plain user/Alpha messages carry none of them.
+ *
+ * @typedef {{
+ *   id: string,
+ *   role: string,
+ *   content: string,
+ *   createdAt: string,
+ *   action?: Record<string, unknown> | null,
+ *   action_config?: Record<string, unknown> | null,
+ *   note_offer?: { title?: string, content?: string, concept?: string } | string | null,
+ *   report?: Record<string, unknown> | null,
+ *   attachments?: string[],
+ * }} ChatMessage
+ */
+
+/**
+ * @param {string} role
+ * @param {string} content
+ * @param {Partial<ChatMessage>} [extra]
+ * @returns {ChatMessage}
+ */
 function makeMsg(role, content, extra = {}) {
   return { id: String(++_msgId), role, content, createdAt: new Date().toISOString(), ...extra };
 }
@@ -87,6 +112,27 @@ function reviewAction(step) {
     difficulty: "intermediate", assessmentMode: "review",
     title: `Review first — ${step.concept}${step.overdueDays ? ` (${step.overdueDays}d overdue)` : ""}`,
     cta: "Review now",
+  };
+}
+
+// Phase 4 entry actions: full CBT mock + speed drill. Seen questions from
+// every learning record are excluded so mocks/drills never silently repeat.
+function seenQuestionsOf(records) {
+  return [...new Set((records || []).flatMap((r) => r.seen_questions || []))].slice(-2000);
+}
+function mockExamAction(records) {
+  return {
+    type: "portal", portal: "mock_exam",
+    exam: "JAMB", subjects: ["Use of English", "Mathematics", "Chemistry", "Physics"],
+    seenQuestions: seenQuestionsOf(records),
+    title: "Full CBT mock exam", cta: "Start mock",
+  };
+}
+function speedDrillAction(records) {
+  return {
+    type: "portal", portal: "speed_drill",
+    exam: "JAMB", seenQuestions: seenQuestionsOf(records),
+    title: "Speed drill", cta: "Start drill",
   };
 }
 
@@ -340,6 +386,14 @@ export default function Home() {
 
     if (result.learned && cfg.concept) {
       await markLearningStarted(cfg, learningOpts()).catch(() => {});
+    } else if (!result.aborted && result.evidence_recorded) {
+      // Mock/drill portals recorded per-concept timed evidence themselves;
+      // just refresh local state so due reviews/badges reflect it.
+      const state = await loadLearningState(learningOpts()).catch(() => null);
+      if (state) {
+        setLearningRecords(state.records);
+        setDueReviews(state.dueReviews);
+      }
     } else if (!result.aborted && cfg.concept && (result.total || 0) > 0) {
       outcome = await recordAttempt(cfg, result, { ...learningOpts(), portalType });
       prevRecord = outcome.prevRecord;
@@ -384,6 +438,23 @@ export default function Home() {
         return;
       }
       const analysis = analyzeDiagnosticResults(diag.results, cfg.exam || "JAMB");
+      // Adaptive probes: a missed gateway probes its prerequisites before
+      // the diagnostic concludes (once — probes never spawn more probes).
+      if (!diag.probed && analysis.probes?.length) {
+        diag.probed = true;
+        diag.queue.push(...analysis.probes.map((pr) => ({
+          concept: pr.concept, subject: pr.subject, exam: pr.exam || cfg.exam || "JAMB",
+          question_count: pr.question_count || 2,
+        })));
+        const probe = diag.queue.shift();
+        await launchPortal({
+          type: "portal", portal: "diagnostic", concept: probe.concept,
+          subject: probe.subject, exam: probe.exam, question_count: probe.question_count,
+          duration_minutes: 5, difficulty: "beginner", assessmentMode: "diagnostic",
+          title: `Diagnostic probe — ${probe.subject}: ${probe.concept}`,
+        });
+        return;
+      }
       diagnosticRef.current = null;
       setActivePortal(null);
       let action = null;
@@ -428,9 +499,10 @@ export default function Home() {
     const step = deterministicNextStep(recordsNow, {
       excludeKey: recordKey(cfg.exam, cfg.subject, cfg.concept),
     });
+    const sessionLabel = result.summary_label || cfg.concept || cfg.title || portalType;
     if (step && step.reason === "overdue_weak") {
       await pushAlpha(
-        `Good work on **${cfg.concept}** (${result.score}%). Next is non-negotiable review: **${step.concept}** is ${step.overdueDays}d overdue and still weak. Say *"skip review"* to override.`,
+        `Good work on **${sessionLabel}** (${result.score}%). Next is non-negotiable review: **${step.concept}** is ${step.overdueDays}d overdue and still weak. Say *"skip review"* to override.`,
         { action: reviewAction(step), report: evidence });
       return;
     }
@@ -439,7 +511,7 @@ export default function Home() {
     try {
       const memorySummary = buildMemorySummary({ records: recordsNow, mistakes: outcome?.mistakes || [] }, outcome?.dueReviews || dueReviews);
       const res = await analyzeResult({
-        portalType, concept: cfg.concept, results: result, history: [],
+        portalType, concept: cfg.concept || sessionLabel, results: result, history: [],
         config: cfg, result, evidence, memorySummary, mission: missionState,
       });
       const nextAction = mapAiAction(res, cfg);
@@ -450,7 +522,7 @@ export default function Home() {
       if (ttsOn) speak(res.reply);
     } catch (e) {
       console.error("Post-portal analysis error:", e);
-      await pushAlpha(`Session recorded: **${cfg.concept}** — ${result.score}%` +
+      await pushAlpha(`Session recorded: **${sessionLabel}** — ${result.score}%` +
         (outcome ? `, mastery now ${outcome.record.mastery_score}% (${outcome.record.status}), next review ${new Date(outcome.record.next_review).toLocaleDateString()}.` : "."),
         { report: evidence });
     } finally {
@@ -481,7 +553,7 @@ export default function Home() {
   const handleNewChat = () => {
     if (confirm('Start a new chat? Current conversation will be kept in history.')) {
       localStorage.setItem(STORAGE_KEY, JSON.stringify([]));
-      setMessages([makeMsg("alpha", "Hi, I'm **Alpha** — your personal learning orchestrator. 🌟\n\nTell me what you're preparing for — **JAMB**, **WAEC** or **NECO** — and a subject or topic. Or just say *\"help me prepare for JAMB\"* and I'll take it from here.")]);
+      setMessages([makeMsg("alpha", "Hi, I'm **Alpha** — your personal learning orchestrator. 🌟\n\nAlpha Study is built for **JAMB (UTME)** first — tell me your subjects (Use of English plus three others) or just say *\"help me prepare for JAMB\"* and I'll take it from here. (WAEC/NECO support is not here yet — I won't pretend otherwise.)")]);
       setHistoryOpen(false);
     }
   };
@@ -522,6 +594,14 @@ export default function Home() {
             </Badge>
           )}
           {dueReviews.length > 0 && <Badge variant="secondary">{dueReviews.length} due for review</Badge>}
+          <button className="h-8 px-2 inline-flex items-center rounded-md text-sm hover:bg-accent transition" title="Speed drill — train at real UTME pace"
+            onClick={() => handleAction(speedDrillAction(learningRecords))}>
+            <Gauge className="w-4 h-4" /><span className="hidden sm:inline ml-1">Drill</span>
+          </button>
+          <button className="h-8 px-2 inline-flex items-center rounded-md text-sm hover:bg-accent transition" title="Full CBT mock — 180 questions, 120 minutes, /400"
+            onClick={() => handleAction(mockExamAction(learningRecords))}>
+            <Timer className="w-4 h-4" /><span className="hidden sm:inline ml-1">Mock</span>
+          </button>
           <Button variant="ghost" size="icon" onClick={() => setTtsOn((v) => !v)} title="Toggle Alpha's voice">
             {ttsOn ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4" />}
           </Button>

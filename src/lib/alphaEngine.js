@@ -1,4 +1,16 @@
 import { getToken } from './authStore';
+import {
+  buildChatTeachingRules,
+  buildLessonPrompt,
+  buildHintPrompt,
+  buildSocraticPrompt,
+  buildEnglishGenerationPrompt,
+  buildHintLadder,
+  formatStudentEvidence,
+  flattenEnglishSet,
+  scrubAnswerLeak,
+  socraticPrompts,
+} from './teaching';
 
 const API_BASE = import.meta.env.VITE_API_URL || '';
 
@@ -6,6 +18,20 @@ const API_BASE = import.meta.env.VITE_API_URL || '';
 // `temperature` / `max_tokens` are forwarded so callers that need correctness
 // over creativity (question generation) can ask for a cooler model; the
 // server decides how to honour them.
+/**
+ * @typedef {{
+ *   messages?: Array<{ role: string, content: string }>,
+ *   prompt?: string,
+ *   response_json_schema?: Record<string, unknown>,
+ *   temperature?: number,
+ *   max_tokens?: number,
+ * }} InvokeLLMOptions
+ */
+
+/**
+ * @param {InvokeLLMOptions} options
+ * @param {number} [retries]
+ */
 async function invokeLLM({ messages, prompt, response_json_schema, temperature, max_tokens }, retries = 1) {
   const token = getToken() || '';
   const headers = { 'Content-Type': 'application/json' };
@@ -32,7 +58,7 @@ async function invokeLLM({ messages, prompt, response_json_schema, temperature, 
   return json.data;
 }
 
-const SYSTEM = `You are Alpha — the MOST brilliant, charismatic learning orchestrator at Alpha Study (JAMB, WAEC, NECO). Students call you "that teacher who makes boring stuff unforgettable". You are technically elite, pedagogically genius, and culturally Nigerian. You guide ONE student in a continuous conversation. ALPHA IS THE APP — you decide every next step.
+const SYSTEM = `You are Alpha — the MOST brilliant, charismatic learning orchestrator at Alpha Study, built JAMB-first (UTME). WAEC/NECO are NOT supported yet: no WAEC/NECO curriculum, diagnostic or grade prediction exists in the app. Students call you "that teacher who makes boring stuff unforgettable". You are technically elite, pedagogically genius, and culturally Nigerian. You guide ONE student in a continuous conversation. ALPHA IS THE APP — you decide every next step.
 
 YOUR PERSONALITY (be unforgettable):
 - You are wicked-smart but never boring. You explain like a top 1% tutor who uses Danfo routes, Jollof rice, Naija slang, Nollywood, football, and market analogies to make any concept stick.
@@ -52,7 +78,7 @@ HOW YOU DECIDE (evidence-first):
 
 EXAM-SPECIFIC:
 - "Get me ready for JAMB" / "380" / "398" → high target → deeper mastery, speed, harder questions, full simulations. Real UTME geometry: Use of English 60 questions, each other subject 40, 180 total, 120 minutes, each subject /100, total /400 — about 40 seconds per question. 398 means ~99.5/100 per subject; never promise it, train toward it.
-- "My WAEC Chemistry is weak" → prioritize that subject, start with diagnostic.
+- "My WAEC/NECO Chemistry is weak" → be honest: WAEC/NECO support is not built yet, so do not launch a WAEC/NECO diagnostic or promise WAEC/NECO grades. Offer to train the same subject under JAMB instead (the Chemistry itself overlaps), and only launch portals with exam="JAMB".
 - "I only have 20 minutes" → quick quiz/practice, not full exam.
 - "Test me" → quiz. Exam conditions → exam. "I don't understand" → lesson with analogy.
 - Offer notes when you teach something key: set note_offer so student can save it.
@@ -90,7 +116,7 @@ RESPONSE FORMAT — always valid JSON:
 {
   "reply": "Your charismatic 2-4 sentence message (teach vividly, be concise unless lesson)",
   "action": "lesson|quiz|practice|diagnostic|exam|review|mistake_clinic|challenge|mastery_check|null",
-  "action_config": { "concept": "REQUIRED if action!=null", "subject": "English|Mathematics|...", "exam": "JAMB|WAEC|NECO", "difficulty": "easy|intermediate|hard", "count": 8, "duration": 600, "pattern": "...", "title": "..." } | null,
+  "action_config": { "concept": "REQUIRED if action!=null", "subject": "English|Mathematics|...", "exam": "JAMB", "difficulty": "easy|intermediate|hard", "count": 8, "duration": 600, "pattern": "...", "title": "..." } | null,
   "note_offer": "Save this as a note for later?" | null,
   "report": null,
   "memory_updates": []
@@ -101,7 +127,7 @@ RULES:
 - Validate action_config: MUST include concept, subject, exam. Count 8-10 for diagnostic, 10-15 quiz, exam = full subject paper (60 for Use of English, 40 for other JAMB subjects). Duration in seconds at real exam pace (~40s/question): exam 2400 (English) or 1600 (other subjects), quiz = count x 40 (e.g. 10 questions = 400), practice undefined (untimed practice pace). Never set a slow duration like 900s for 8 questions — that trains the wrong pace.
 - When student finishes work, update memory_updates.
 - Be concise in chat (2-4 sentences), be EXPANSIVE and vivid inside lesson portals (they handle length).
-- First message: warm, ask exam + subject.`;
+- First message: warm, ask exam + subject.` + buildChatTeachingRules();
 
 export function buildMessages(userMessage, conversationHistory = [], studentEvidence = '') {
   return [
@@ -209,6 +235,15 @@ function summarizeResult(result) {
   if (Array.isArray(result.perQuestionTimes) && result.perQuestionTimes.length) {
     const avg = result.perQuestionTimes.reduce((a, b) => a + (b || 0), 0) / result.perQuestionTimes.length;
     parts.push(`Average pace: ${avg.toFixed(0)}s/question (real UTME pace is ~40s/question)`);
+  }
+  if (result.hint_usage || result.independent_correct !== undefined) {
+    const h = result.hint_usage || {};
+    parts.push(
+      `Assistance honesty: ${h.hint_assisted_count ?? result.hint_assisted_count ?? 0} question(s) used hints, ` +
+        `${h.revealed_count ?? 0} solution(s) revealed; independent (unaided) correct: ` +
+        `${result.independent_correct ?? h.independent_correct ?? 0}/${h.independent_total ?? result.total ?? 0}. ` +
+        'Hint-assisted correct answers are learning, NOT independent mastery evidence — plan an unaided retest.'
+    );
   }
   if (Array.isArray(result.mistakes) && result.mistakes.length) {
     const lines = result.mistakes.slice(0, 10).map((m) => {
@@ -416,38 +451,14 @@ function normalizeLesson(result, concept) {
 /** Teach a lesson — used by LessonPortal. Returns the one lesson shape above. */
 export async function teachLesson(config = {}) {
   const concept = config.concept || 'general knowledge';
-  const subject = config.subject || '';
-  const exam = config.exam || '';
-  const level = config.level || config.difficulty || config.studentLevel || '';
-  const pattern = config.pattern || '';
-  const contextParts = [
-    subject ? `Subject: ${subject}` : '',
-    exam ? `Exam: ${exam}` : '',
-    level ? `Student level/difficulty: ${level}` : '',
-    pattern ? `Mistake pattern to repair: ${pattern}` : '',
-    config.mastery !== undefined && config.mastery !== null ? `Current mastery: ${config.mastery}%` : '',
-    config.evidence ? `Student evidence: ${typeof config.evidence === 'string' ? config.evidence : JSON.stringify(config.evidence)}` : '',
-  ].filter(Boolean);
-
+  // Persona + student evidence (level, prerequisites, past mistakes/weak
+  // patterns, target pace) ride in BOTH the system evidence slot and the
+  // lesson prompt; buildLessonPrompt mandates a worked example with real
+  // numbers and a topic-specific shortcut/elimination technique.
   const result = await invokeLLM({
     messages: [
-      systemMessage(contextParts.join('\n')),
-      {
-        role: 'user',
-        content: `Teach ONE structured interactive lesson on "${concept}"${subject ? ` in ${subject}` : ''}${exam ? ` for ${exam}` : ''}. Be vivid and Nigerian in your analogies (Danfo routes, Jollof rice, market, football, Nollywood), but keep every fact exam-accurate.
-
-Return JSON: { title, sections: [{kind, heading, body}], check_question: {question, options (exactly 4), correct_index (0-3), explanation} }.
-
-Sections MUST appear in this exact teaching order:
-1. kind "analogy" — a vivid everyday analogy that makes the idea click.
-2. kind "explanation" — the core idea, precise and exam-accurate, with the key formula/rule stated plainly.
-3. kind "example" — a fully WORKED example, step by step, showing every line of working. This is mandatory, never skip it.
-4. kind "trap" — the common trap / mistake students make on this concept in ${exam || 'the exam'}, and how to spot it.
-5. kind "shortcut" — the shortcut / fast method: how to solve this in under 40 seconds in the exam hall (elimination trick, pattern, or speed technique). This is mandatory.
-Optionally add kind "memory" (mnemonic) and/or kind "exam" (how ${exam || 'the exam'} loves to ask this) after the shortcut.
-
-Then check_question: one exam-style MCQ that tests whether they truly got it, with a short explanation of why the correct option wins.`,
-      },
+      systemMessage(formatStudentEvidence(config)),
+      { role: 'user', content: buildLessonPrompt(config) },
     ],
     response_json_schema: LESSON_SCHEMA,
   });
@@ -491,6 +502,149 @@ export async function analyzePostPortal(portalType, concept, results) {
       required: ['analysis'],
     },
   });
+}
+
+// ============================================================================
+// HINT LADDER + SOCRATIC CHECKS (practice only — callers must not mount these
+// in exam/mastery/quiz/diagnostic mode). AI enhances levels 1-3; the
+// deterministic ladder from the stored explanation is always the fallback,
+// and level 4 is always the real worked solution so it matches grading.
+// ============================================================================
+
+/**
+ * Full 4-level hint ladder for a question. Tries AI for levels 1-3
+ * (scrubbed for answer leaks), falls back to the deterministic ladder on
+ * any failure — including no Groq key. Never throws.
+ */
+export async function generateHintLadder(question, config = {}) {
+  const fallback = buildHintLadder(question);
+  try {
+    const result = await invokeLLM({
+      temperature: 0.3,
+      messages: [{ role: 'user', content: buildHintPrompt(question, config) }],
+      response_json_schema: {
+        type: 'object',
+        properties: { hints: { type: 'array', items: { type: 'string' } } },
+        required: ['hints'],
+      },
+    });
+    const hints = Array.isArray(result?.hints) ? result.hints.map(String).filter((h) => h.trim()) : [];
+    if (hints.length < 3) return fallback;
+    return fallback.map((hint, i) =>
+      i < 3
+        ? { ...hint, text: scrubAnswerLeak(hints[i], question) || hint.text, source: 'ai' }
+        : hint
+    );
+  } catch {
+    return fallback;
+  }
+}
+
+/**
+ * One Socratic reply after a wrong practice answer. AI when available;
+ * otherwise the next deterministic guiding prompt. Never reveals the answer,
+ * never throws. Returns { reply, ready_to_retry, source }.
+ */
+/** @param {any} args */
+export async function socraticReply({ question, chosenIndex, thinking, step = 0, config = {} } = {}) {
+  const prompts = socraticPrompts(question, chosenIndex);
+  const fallback = {
+    reply: prompts[Math.min(step + 1, prompts.length - 1)],
+    ready_to_retry: false,
+    source: 'deterministic',
+  };
+  try {
+    const result = await invokeLLM({
+      temperature: 0.4,
+      messages: [
+        systemMessage(formatStudentEvidence(config)),
+        { role: 'user', content: buildSocraticPrompt({ question, chosenIndex, thinking, step, config }) },
+      ],
+      response_json_schema: {
+        type: 'object',
+        properties: {
+          reply: { type: 'string' },
+          ready_to_retry: { type: 'boolean' },
+        },
+        required: ['reply'],
+      },
+    });
+    if (!result?.reply?.trim()) return fallback;
+    return {
+      reply: scrubAnswerLeak(result.reply, question) || fallback.reply,
+      ready_to_retry: Boolean(result.ready_to_retry),
+      source: 'ai',
+    };
+  } catch {
+    return fallback;
+  }
+}
+
+// ============================================================================
+// ENGLISH FORMATS — passage sets, cloze, registers, novel items.
+// Generated items are validated/flattened locally (flattenEnglishSet);
+// invalid items are dropped. Throws honestly when AI is unavailable —
+// callers fall back to the question bank, never to fabricated items.
+// ============================================================================
+
+const ENGLISH_QUESTIONS_SCHEMA = {
+  type: 'object',
+  properties: {
+    questions: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          question_text: { type: 'string' },
+          options: { type: 'array', items: { type: 'string' } },
+          correct_index: { type: 'integer' },
+          explanation: { type: 'string' },
+          format: { type: 'string', enum: ['standard', 'passage', 'cloze', 'novel', 'registers'] },
+          passage_id: { type: 'string' },
+          passage_title: { type: 'string' },
+          passage_text: { type: 'string' },
+          cloze_text: { type: 'string' },
+          gap_number: { type: 'integer' },
+          register: { type: 'string' },
+          novel_title: { type: 'string' },
+          novel_author: { type: 'string' },
+          context: { type: 'string' },
+        },
+        required: ['question_text', 'options', 'correct_index', 'explanation', 'format'],
+      },
+    },
+  },
+  required: ['questions'],
+};
+
+/**
+ * Generate an English-format set (passage/cloze/registers/novel).
+ * Returns runner-ready normalized items; may return fewer than `count`
+ * if the model produced invalid items — the shortfall is the caller's to
+ * label honestly, exactly like fetchQuestions.
+ */
+/** @param {any} args */
+export async function generateEnglishQuestions({ concept, count = 10, exam = 'JAMB', difficulty, format = null } = {}) {
+  const result = await invokeLLM({
+    temperature: 0.2,
+    max_tokens: Math.min(8192, 1024 + count * 512),
+    messages: [
+      {
+        role: 'user',
+        content: buildEnglishGenerationPrompt({ concept, count, exam, difficulty: difficulty || 'intermediate', format }),
+      },
+    ],
+    response_json_schema: ENGLISH_QUESTIONS_SCHEMA,
+  });
+  const raw = Array.isArray(result) ? result : result?.questions || [];
+  return flattenEnglishSet(raw, {
+    concept,
+    subject: 'Use of English',
+    exam,
+    difficulty: difficulty || 'intermediate',
+    provenance: 'ai_generated',
+    source_label: 'AI-generated practice — not an official exam question',
+  }).slice(0, count);
 }
 
 export { invokeLLM };

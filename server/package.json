@@ -12,7 +12,9 @@
     "migrate": "tsx src/db/migrate.ts",
     "migrate:generate": "drizzle-kit generate",
     "typecheck": "tsc --noEmit",
-    "lint": "eslint src/ --quiet"
+    "lint": "eslint src/ tests/ --max-warnings 0",
+    "sync:aloc": "tsx scripts/aloc-bulk-sync.ts",
+    "seed:questions": "tsx scripts/seed-question-bank.ts"
   },
   "dependencies": {
     "@electric-sql/pglite": "^0.5.7",
@@ -40,13 +42,17 @@
     "zod": "^3.24.0"
   },
   "devDependencies": {
+    "@eslint/js": "^9.19.0",
     "@types/bcryptjs": "^2.4.6",
     "@types/jsonwebtoken": "^9.0.10",
     "@types/node": "^22.20.1",
     "@types/pg": "^8.11.0",
     "drizzle-kit": "^0.30.0",
+    "eslint": "^9.19.0",
+    "globals": "^15.14.0",
     "tsx": "^4.19.0",
     "typescript": "^5.7.0",
+    "typescript-eslint": "^8.0.0",
     "vitest": "^3.0.0"
   }
 }

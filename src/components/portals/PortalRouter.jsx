@@ -1,8 +1,11 @@
-import React from "react";
+import React, { Suspense, lazy } from "react";
 import PortalShell from "./PortalShell";
-import QuestionRunner from "./QuestionRunner";
-import LessonPortal from "./LessonPortal";
-import { ListChecks, FileText, Stethoscope, RefreshCw, Swords, ClipboardCheck, ShieldCheck } from "lucide-react";
+// Lazy: keeps KaTeX + portal code out of the initial bundle.
+const QuestionRunner = lazy(() => import("./QuestionRunner"));
+const LessonPortal = lazy(() => import("./LessonPortal"));
+const MockExamPortal = lazy(() => import("./MockExamPortal"));
+const SpeedDrillPortal = lazy(() => import("./SpeedDrillPortal"));
+import { ListChecks, FileText, Stethoscope, RefreshCw, Swords, ClipboardCheck, ShieldCheck, Timer, Gauge } from "lucide-react";
 import { questionsForSubject, secondsPerQuestion, UTME_GEOMETRY } from "@/lib/curriculum";
 
 const META = {
@@ -14,6 +17,8 @@ const META = {
   challenge: { icon: Swords, accent: "amber" },
   mistake_clinic: { icon: Stethoscope, accent: "rose" },
   mastery_check: { icon: ShieldCheck, accent: "indigo" },
+  mock_exam: { icon: Timer, accent: "rose" },
+  speed_drill: { icon: Gauge, accent: "amber" },
 };
 
 // Real UTME pace: 180 questions / 120 minutes = ~40 seconds per question.
@@ -107,10 +112,50 @@ function normalizeConfig(type, config = {}) {
 
 export default function PortalRouter({ portal, onComplete, onExit }) {
   const { type, config = {} } = portal;
-  if (type === "lesson") return <LessonPortal config={config} onComplete={onComplete} onExit={onExit} />;
+  if (type === "lesson")
+    return (
+      <Suspense fallback={<div className="p-10 text-center text-muted-foreground">Alpha is preparing your lesson…</div>}>
+        <LessonPortal config={config} onComplete={onComplete} onExit={onExit} />
+      </Suspense>
+    );
+
+  // Phase 4 modes own their whole flow (assembly, strict exam state,
+  // per-concept timed evidence) — they only need the shell + seen list.
+  const seenQuestions =
+    config.seenQuestions || config.seen_questions || config.exclude || config.seen || [];
+  if (type === "mock_exam" || type === "full_mock" || type === "cbt_mock") {
+    const m = META.mock_exam;
+    return (
+      <PortalShell
+        title={config.title || "Full CBT mock exam"}
+        subtitle="English 60 + 40/40/40 · 120 minutes · /400"
+        icon={m.icon}
+        accent={m.accent}
+        onExit={onExit}
+      >
+        <Suspense fallback={<div className="p-10 text-center text-muted-foreground">Alpha is assembling your mock…</div>}><MockExamPortal config={{ ...config, seenQuestions }} onComplete={onComplete} /></Suspense>
+      </PortalShell>
+    );
+  }
+  if (type === "speed_drill") {
+    const m = META.speed_drill;
+    return (
+      <PortalShell
+        title={config.title || "Speed drill"}
+        subtitle={config.concept || config.subject || "Real UTME pace training"}
+        icon={m.icon}
+        accent={m.accent}
+        onExit={onExit}
+      >
+        <Suspense fallback={<div className="p-10 text-center text-muted-foreground">Alpha is preparing your drill…</div>}><SpeedDrillPortal config={{ ...config, seenQuestions }} onComplete={onComplete} /></Suspense>
+      </PortalShell>
+    );
+  }
 
   const m = META[type] || META.quiz;
-  const tutorEnabled = type !== "exam" && type !== "mastery_check";
+  // Tutoring (hint ladder / Socratic / immediate feedback) is practice-only.
+  // Exam, mastery_check, quiz and diagnostic measure unaided performance.
+  const tutorEnabled = type === "practice" || type === "review" || type === "mistake_clinic";
   const normalized = normalizeConfig(type, config);
   return (
     <PortalShell
@@ -120,7 +165,9 @@ export default function PortalRouter({ portal, onComplete, onExit }) {
       accent={m.accent}
       onExit={onExit}
     >
-      <QuestionRunner config={{ ...normalized, tutorEnabled }} onComplete={onComplete} />
+      <Suspense fallback={<div className="p-10 text-center text-muted-foreground">Alpha is preparing your questions…</div>}>
+        <QuestionRunner config={{ ...normalized, tutorEnabled }} onComplete={onComplete} />
+      </Suspense>
     </PortalShell>
   );
 }

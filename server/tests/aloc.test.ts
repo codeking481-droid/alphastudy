@@ -223,6 +223,9 @@ import { alocRoutes, clampAlocLimit, ALOC_MAX_LIMIT } from '../src/routes/aloc.j
 
 const token = jwt.sign({ userId: 'user-1', email: 'a@test.com', role: 'user' }, 'test-secret');
 const auth = { authorization: `Bearer ${token}` };
+// Sync writes the shared bank: admin-only. Questions/health stay student-readable.
+const adminToken = jwt.sign({ userId: 'admin-1', email: 'admin@test.com', role: 'admin' }, 'test-secret');
+const adminAuth = { authorization: `Bearer ${adminToken}` };
 
 describe('clampAlocLimit', () => {
   it('allows 40-60 for exams, caps at 100', () => {
@@ -305,10 +308,20 @@ describe('ALOC routes (mocked fetch/DB)', () => {
       text: async () => '',
     }));
 
-    const res = await app.inject({
+    // A normal student cannot trigger a shared-bank import.
+    const forbidden = await app.inject({
       method: 'POST',
       url: '/api/aloc/sync',
       headers: auth,
+      payload: { subject: 'Mathematics', search: 'Quadratic Equations', limit: 60 },
+    });
+    expect(forbidden.statusCode).toBe(403);
+    expect(inserted).toHaveLength(0);
+
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/aloc/sync',
+      headers: adminAuth,
       payload: { subject: 'Mathematics', search: 'Quadratic Equations', limit: 60 },
     });
     expect(res.statusCode).toBe(200);

@@ -1,7 +1,20 @@
 import React, { createContext, useState, useContext, useEffect, useCallback } from 'react';
 import { db } from '@/api/alphaClient';
 
-const AuthContext = createContext();
+/**
+ * @typedef {{
+ *   user: { id?: string, email?: string, role?: string } | null,
+ *   isAuthenticated: boolean,
+ *   isLoading: boolean,
+ *   login: (email: string, password: string) => Promise<unknown>,
+ *   register: (payload: Record<string, unknown>) => Promise<unknown>,
+ *   logout: () => void,
+ *   checkAuth: () => Promise<void>,
+ * }} AuthContextValue
+ */
+
+/** @type {React.Context<AuthContextValue | null>} */
+const AuthContext = createContext(null);
 
 export const AuthProvider = ({ children }) => {
   const [user, setUser] = useState(null);

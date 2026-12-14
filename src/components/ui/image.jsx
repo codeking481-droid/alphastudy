@@ -16,7 +16,40 @@ import {
 const FALLBACK_IMAGE_URL =
   "https://static.wixstatic.com/media/12d367_4f26ccd17f8f4e3a8958306ea08c2332~mv2.png"
 
-const ImageWrapper = React.forwardRef(({ aspectRatio, className, style, children }, ref) => (
+/**
+ * @typedef {{
+ *   aspectRatio?: string,
+ *   className?: string,
+ *   style?: React.CSSProperties,
+ *   children?: React.ReactNode,
+ * }} ImageWrapperProps
+ *
+ * @typedef {{ baseUrl: string, filename: string }} ParsedWixMedia
+ *
+ * @typedef {Omit<React.ImgHTMLAttributes<HTMLImageElement>, "src"> & {
+ *   parsed: ParsedWixMedia,
+ *   fittingType?: string,
+ *   focalPoint?: { x: number, y: number },
+ *   quality?: number,
+ *   aspectRatio?: string,
+ * }} ResponsiveImageProps
+ *
+ * @typedef {React.ImgHTMLAttributes<HTMLImageElement> & {
+ *   fittingType?: string,
+ *   originWidth?: number,
+ *   originHeight?: number,
+ *   focalPointX?: number,
+ *   focalPointY?: number,
+ *   quality?: number,
+ * }} ImageProps
+ */
+
+const ImageWrapper = React.forwardRef(
+  /**
+   * @param {ImageWrapperProps} props
+   * @param {React.Ref<HTMLSpanElement>} ref
+   */
+  ({ aspectRatio, className, style, children }, ref) => (
   <span
     ref={ref}
     className={cn("inline-block relative", className)}
@@ -24,10 +57,15 @@ const ImageWrapper = React.forwardRef(({ aspectRatio, className, style, children
   >
     {children}
   </span>
-))
+  )
+)
 ImageWrapper.displayName = "ImageWrapper"
 
 const ResponsiveImage = React.forwardRef(
+  /**
+   * @param {ResponsiveImageProps} props
+   * @param {React.Ref<HTMLImageElement>} parentRef
+   */
   ({ parsed, fittingType, focalPoint, quality, className, style, aspectRatio, onLoad, ...props }, parentRef) => {
     const wrapperRef = React.useRef(null)
     const imgRef = React.useRef(null)
@@ -118,6 +156,10 @@ ResponsiveImage.displayName = "ResponsiveImage"
  * original swaps to the generic fallback image.
  */
 const Image = React.forwardRef(
+  /**
+   * @param {ImageProps} props
+   * @param {React.Ref<HTMLImageElement>} ref
+   */
   (
     {
       src,

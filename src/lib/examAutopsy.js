@@ -15,6 +15,7 @@
 import { inferPattern } from './assessment';
 import { buildEvidenceReport } from './report';
 import { computeMastery } from './mastery';
+import { calculateReadiness } from './readiness.js';
 
 // ============================================================================
 // AUTOPSY ANALYSIS
@@ -303,66 +304,61 @@ function trackImprovement(config, result, prevRecord) {
 // ============================================================================
 
 function assessReadiness(config, result, prevRecord, allRecords, target) {
-  const score = result.score;
-  const mistakes = result.mistakes || [];
-  const unanswered = result.unanswered || 0;
-
-  // Count total attempts for this concept
-  const conceptRecords = allRecords.filter(r => r.concept === config.concept);
-  const totalAttempts = conceptRecords.reduce((sum, r) => sum + (r.attempts || 0), 0) + 1;
-
-  // Consistency check — look at last few scores
+  // ONE readiness definition (Phase 4): delegate to readiness.js
+  // calculateReadiness (the per-concept component of calculateExamReadiness)
+  // instead of the old second, weaker rule that could call a single 85%
+  // session READY (audit §5). The return shape is preserved for callers.
+  const conceptRecords = (allRecords || []).filter(r => r.concept === config.concept);
   const recentScores = conceptRecords
-    .slice(0, 5)
     .map(r => r.last_score)
-    .filter(s => s != null);
+    .filter(s => s != null)
+    .slice(0, 5);
   recentScores.push(result.score);
-
   const avgRecent = recentScores.length
     ? recentScores.reduce((a, b) => a + b, 0) / recentScores.length
     : result.score;
-
   const consistencyVariance = recentScores.length > 1
     ? Math.sqrt(recentScores.reduce((sum, s) => sum + Math.pow(s - avgRecent, 2), 0) / recentScores.length)
     : 0;
 
-  const isConsistent = consistencyVariance < 15;
-
-  // Determine readiness level
-  let readiness = 'NOT_READY';
-  let reason = '';
-
-  if (score >= 85 && isConsistent && mistakes.length <= 1 && unanswered === 0) {
-    readiness = 'READY';
-    reason = 'Strong, consistent performance with minimal errors.';
-  } else if (score >= 75 && isConsistent && mistakes.length <= 2) {
-    readiness = 'ALMOST_READY';
-    reason = 'Good performance but needs more consistency.';
-  } else if (score >= 60 || avgRecent >= 60) {
-    readiness = 'DEVELOPING';
-    reason = 'Making progress — continue building mastery.';
-  } else {
-    readiness = 'NOT_READY';
-    reason = 'Needs more foundational work.';
-  }
-
-  // Target-ready check
-  if (target && target.band) {
-    const targetPercent = target.band.perSubjectTarget || 75;
-    if (score >= targetPercent && isConsistent && totalAttempts >= 5) {
-      readiness = 'TARGET_READY';
-      reason = `Consistently meeting the ${target.band.label} target.`;
-    }
-  }
+  // Evidence record for the readiness engine: previous record plus this
+  // session's questions, so volume/mastery gates see the real denominator.
+  const prevQuestions = prevRecord?.questions_attempted ?? prevRecord?.attempts ?? 0;
+  const prevCorrect = prevRecord?.correct ?? 0;
+  const evidenceRecord = {
+    ...(prevRecord || {}),
+    concept: config.concept,
+    subject: config.subject,
+    exam: config.exam,
+    attempts: prevQuestions + (result.total || 0),
+    questions_attempted: prevQuestions + (result.total || 0),
+    correct: prevCorrect + (result.correct || 0),
+    sessions: (prevRecord?.sessions || 0) + 1,
+    streak: result.score >= 80 ? (prevRecord?.streak || 0) + 1 : 0,
+    last_score: result.score,
+    weak_patterns: prevRecord?.weak_patterns || [],
+    next_review: prevRecord?.next_review || null,
+    last_reviewed: new Date().toISOString(),
+  };
+  const readiness = calculateReadiness(
+    evidenceRecord,
+    recentScores.map(score => ({
+      score,
+      secondsPerQuestion: result.totalTime && result.total ? result.totalTime / result.total : undefined,
+    })),
+    target
+  );
 
   return {
-    level: readiness,
-    reason,
-    score,
+    level: readiness.level,
+    reason: readiness.explanation,
+    score: result.score,
+    readinessScore: readiness.score,
+    factors: readiness.factors,
     avgRecentScore: Math.round(avgRecent),
     consistencyVariance: Math.round(consistencyVariance),
-    isConsistent,
-    totalAttempts,
+    isConsistent: consistencyVariance < 15,
+    totalAttempts: evidenceRecord.questions_attempted,
     recentScores,
   };
 }

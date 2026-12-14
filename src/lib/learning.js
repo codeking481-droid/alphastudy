@@ -9,10 +9,12 @@
 // - Records are keyed exam::subject::concept everywhere (API queries,
 //   localStorage cache keys) — no cross-subject collisions.
 // - The API is the source of truth where available; localStorage is a
-//   cache/fallback, reconciled on load (API fields win; cache-only records
-//   are kept as unsynced offline evidence; cache-only extra evidence —
-//   sessions, timed counters, pattern-clean counts, which have no DB
-//   columns yet — is merged onto the API record).
+//   cache/fallback, reconciled on load. Session/timed evidence (sessions,
+//   timed + weighted counters, pattern-clean counts) is persisted in DB
+//   columns now (migration 0001), so it survives new devices/browsers.
+//   Reconciliation still merges cache evidence upward (counters take the
+//   max of API/cache) so richer pre-migration or offline cache evidence
+//   is pushed to the API on the next recorded session instead of lost.
 // - attempts = questions attempted, correct = questions correct.
 // - Status/mastery/next_review/weak_patterns/seen_questions are computed
 //   deterministically (mastery.js / spaced.js / report.js), never by the AI
@@ -85,7 +87,7 @@ export function normalizeRecord(raw) {
     timed_correct: raw.timed_correct ?? raw.timedCorrect ?? 0,
     weighted_questions: raw.weighted_questions ?? raw.weightedQuestions ?? 0,
     weighted_correct: raw.weighted_correct ?? raw.weightedCorrect ?? 0,
-    pattern_clean_counts: raw.pattern_clean_counts ?? {},
+    pattern_clean_counts: raw.pattern_clean_counts ?? raw.patternCleanCounts ?? {},
     preferred_style: raw.preferred_style ?? raw.preferredStyle ?? null,
     updated_at: raw.updated_at ?? raw.updatedAt ?? null,
   };
@@ -96,8 +98,12 @@ export function normalizeRecord(raw) {
   return r;
 }
 
-const CACHE_ONLY_FIELDS = ["sessions", "timed_questions", "timed_correct",
-  "weighted_questions", "weighted_correct", "pattern_clean_counts", "questions_attempted"];
+// Evidence counters persisted in the DB (migration 0001) but still merged
+// max(API, cache) on reconcile: an offline session or a pre-migration
+// browser cache can legitimately be ahead of the API row, and the merged
+// value is written back on the next recordAttempt.
+const EVIDENCE_COUNTER_FIELDS = ["sessions", "timed_questions", "timed_correct",
+  "weighted_questions", "weighted_correct"];
 
 /**
  * Reconcile API records (source of truth) with the local cache.
@@ -116,11 +122,19 @@ export function reconcileRecords(apiRecords, cacheRecordsByKey) {
     const key = keyOf(api);
     const cached = byKey[key];
     if (cached) {
-      for (const f of CACHE_ONLY_FIELDS) {
-        if ((api[f] == null || api[f] === 0 || (f === "pattern_clean_counts" && !Object.keys(api[f]).length)) && cached[f]) {
-          api[f] = cached[f];
-        }
+      for (const f of EVIDENCE_COUNTER_FIELDS) {
+        api[f] = Math.max(api[f] || 0, cached[f] || 0);
       }
+      if (api.questions_attempted == null && cached.questions_attempted != null) {
+        api.questions_attempted = cached.questions_attempted;
+      }
+      // Pattern-clean counts: per-pattern max, so neither copy loses
+      // progress toward clearing a weak pattern.
+      const mergedCounts = { ...(cached.pattern_clean_counts || {}) };
+      for (const [pattern, count] of Object.entries(api.pattern_clean_counts || {})) {
+        mergedCounts[pattern] = Math.max(mergedCounts[pattern] || 0, count || 0);
+      }
+      api.pattern_clean_counts = mergedCounts;
       // Seen questions union: neither copy should lose exclusion history.
       api.seen_questions = Array.from(new Set([...(cached.seen_questions || []), ...(api.seen_questions || [])]));
       api.status = deriveStatus(api);
@@ -255,6 +269,13 @@ function toApiPayload(record) {
     nextReview: record.next_review,
     weakPatterns: record.weak_patterns,
     seenQuestions: record.seen_questions,
+    // Session/timed evidence — DB columns since migration 0001.
+    sessions: record.sessions || 0,
+    timedQuestions: record.timed_questions || 0,
+    timedCorrect: record.timed_correct || 0,
+    weightedQuestions: record.weighted_questions || 0,
+    weightedCorrect: record.weighted_correct || 0,
+    patternCleanCounts: record.pattern_clean_counts || {},
   };
 }
 
@@ -277,7 +298,11 @@ export async function recordAttempt(cfg, result, opts = {}) {
   const prevEvidence = normalizeEvidence(prev);
 
   const total = Math.max(0, result.total ?? ((result.correct || 0) + (result.mistakes?.length || 0) + (result.unanswered || 0)));
-  const correct = Math.min(total, Math.max(0, result.correct || 0));
+  const rawCorrect = Math.min(total, Math.max(0, result.correct || 0));
+  // Hint/retry/reveal-assisted correct answers are learning, not independent
+  // mastery evidence: they earn half credit toward mastery/timed evidence.
+  const assistedCorrect = Math.min(rawCorrect, Math.max(0, result.assisted_correct || 0));
+  const correct = rawCorrect - assistedCorrect / 2;
   const score = result.score ?? (total ? Math.round((correct / total) * 100) : 0);
   const questions = prevEvidence.questions + total;
   const streak = score >= 80 ? (prev.streak || 0) + 1 : 0;
@@ -356,7 +381,7 @@ export async function recordAttempt(cfg, result, opts = {}) {
   record.mastery_score = computeMastery(record);
   record.status = deriveStatus(record, now);
 
-  // Persist: cache always (fallback + extra evidence), API when available.
+  // Persist: cache always (offline fallback), API when available (source of truth).
   byKey[key] = record;
   const allMistakes = [...(cache.mistakes || []), ...mistakes];
   writeCache(storage, byKey, allMistakes);

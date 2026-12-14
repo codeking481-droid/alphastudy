@@ -1,0 +1,122 @@
+// Physics curriculum nodes (syllabus-aligned, NOT an official JAMB
+// document). Topic list follows the UTME Physics syllabus topics
+// (measurements/units, scalars/vectors, motion, gravitation, equilibrium,
+// friction, work/energy/power, machines, elasticity, pressure/fluids, heat,
+// gas laws, heat transfer, waves/sound/light, electrostatics, capacitors,
+// cells, current electricity, magnetism, induction, a.c. circuits, modern
+// physics, electronics, fibre optics/lasers) as reproduced from JAMB's
+// syllabus at myschoolgist.com/news/jamb-syllabus-for-physics/ and
+// jambsmartprep.com/topics-to-read-for-jamb-physics/, accessed 2026-12-14.
+// Cross-subject prerequisites (Maths/Chemistry) are explicit ids.
+// Tuple format: [id, name, prerequisiteIds, examWeight?]
+
+export const PHYSICS_TOPICS = [
+  {
+    name: 'Foundation: Units, Vectors & Graphs',
+    tier: 'foundation',
+    concepts: [
+      ['phys.f-units', 'SI units & unit conversion', ['math.f-decimals-percentages'], 0],
+      ['phys.f-prefixes-notation', 'Prefixes & scientific notation', ['phys.f-units', 'math.f-powers-roots'], 0],
+      ['phys.f-instruments', 'Measuring instruments basics', ['phys.f-units'], 0],
+      ['phys.f-scalars-vectors', 'Scalars & vectors basics', ['math.f-angles'], 0],
+      ['phys.f-graph-skills', 'Graphs: gradient & area under a graph', ['math.f-graphs'], 0],
+      ['phys.f-formula-rearrangement', 'Rearranging physics formulae', ['math.f-algebraic-expressions', 'math.f-linear-equations'], 0],
+      ['phys.f-significant-figures', 'Significant figures & measurement error basics', ['phys.f-instruments', 'math.f-estimation'], 0],
+      ['phys.f-density-basics', 'Mass, volume & density basics', ['phys.f-units', 'math.f-fractions'], 0],
+    ],
+  },
+  {
+    name: 'Measurement & Mechanics',
+    concepts: [
+      ['phys.measurements-units', 'Measurements & units', ['phys.f-units', 'phys.f-instruments'], 2],
+      ['phys.dimensions', 'Dimensions of physical quantities', ['phys.measurements-units', 'math.indices'], 2],
+      ['phys.scalars-vectors', 'Scalars & vectors', ['phys.f-scalars-vectors', 'math.trigonometry'], 2],
+      ['phys.motion-1d', 'Motion in one dimension', ['phys.f-graph-skills', 'phys.scalars-vectors'], 3],
+      ['phys.equations-of-motion', 'Equations of uniformly accelerated motion', ['phys.motion-1d', 'phys.f-formula-rearrangement'], 3],
+      ['phys.motion-graphs', 'Motion graphs (distance–time & velocity–time)', ['phys.motion-1d', 'phys.f-graph-skills'], 2],
+      ['phys.relative-velocity', 'Relative velocity', ['phys.scalars-vectors', 'phys.motion-1d'], 1],
+      ['phys.projectile-motion', 'Projectile motion', ['phys.equations-of-motion', 'phys.scalars-vectors'], 2],
+      ['phys.circular-motion', 'Circular motion', ['phys.motion-1d'], 2],
+      ['phys.newtons-laws', "Newton's laws of motion", ['phys.motion-1d'], 3],
+      ['phys.momentum-impulse', 'Momentum & impulse', ['phys.newtons-laws'], 2],
+      ['phys.gravitation', 'Gravitational field & gravitation', ['phys.newtons-laws', 'phys.circular-motion'], 2],
+      ['phys.equilibrium', 'Equilibrium of forces', ['phys.scalars-vectors', 'phys.newtons-laws'], 2],
+      ['phys.moments', 'Moments & centre of gravity', ['phys.equilibrium'], 2],
+      ['phys.friction', 'Friction', ['phys.newtons-laws', 'phys.equilibrium'], 2],
+      ['phys.work-energy-power', 'Work, energy and power', ['phys.newtons-laws'], 3],
+      ['phys.simple-machines', 'Simple machines', ['phys.work-energy-power'], 2],
+      ['phys.elasticity', 'Elasticity (Hooke’s law & Young’s modulus)', ['phys.f-graph-skills', 'phys.f-formula-rearrangement'], 2],
+      ['phys.pressure', 'Pressure', ['phys.measurements-units', 'phys.f-density-basics'], 2],
+      ['phys.density-relative-density', 'Density & relative density', ['phys.f-density-basics', 'phys.pressure'], 2],
+      ['phys.liquids-at-rest', 'Liquids at rest (pressure in fluids)', ['phys.pressure'], 2],
+      ['phys.archimedes', 'Archimedes’ principle, upthrust & floating', ['phys.liquids-at-rest', 'phys.f-density-basics'], 2],
+      ['phys.simple-harmonic-motion', 'Simple harmonic motion', ['phys.circular-motion', 'phys.work-energy-power'], 2],
+    ],
+  },
+  {
+    name: 'Thermal Physics',
+    concepts: [
+      ['phys.temperature-heat', 'Temperature and heat', ['phys.f-units'], 2],
+      ['phys.thermal-expansion', 'Thermal expansion', ['phys.temperature-heat'], 2],
+      ['phys.quantity-of-heat', 'Quantity of heat & specific heat capacity', ['phys.temperature-heat', 'math.ratio-rate-proportion'], 3],
+      ['phys.latent-heat', 'Change of state & latent heat', ['phys.quantity-of-heat'], 2],
+      ['phys.gas-laws', 'Gas laws (Boyle, Charles & pressure law)', ['phys.temperature-heat', 'math.variation'], 3],
+      ['phys.ideal-gas-laws', 'Ideal gas laws', ['phys.gas-laws', 'phys.f-formula-rearrangement'], 2],
+      ['phys.vapours-humidity', 'Vapours & humidity', ['phys.gas-laws', 'phys.latent-heat'], 1],
+      ['phys.kinetic-theory', 'Structure of matter & kinetic theory', ['phys.temperature-heat', 'chem.f-matter'], 2],
+      ['phys.heat-transfer', 'Heat transfer (conduction, convection & radiation)', ['phys.temperature-heat'], 2],
+      ['phys.thermodynamics', 'First law of thermodynamics', ['phys.quantity-of-heat', 'phys.ideal-gas-laws'], 1],
+    ],
+  },
+  {
+    name: 'Waves & Optics',
+    concepts: [
+      ['phys.wave-motion', 'Wave motion', ['phys.simple-harmonic-motion'], 3],
+      ['phys.stationary-waves', 'Stationary waves & resonance', ['phys.wave-motion'], 1],
+      ['phys.sound-waves', 'Sound waves', ['phys.wave-motion'], 2],
+      ['phys.sound-harmonics', 'Sound: harmonics in strings & air columns', ['phys.sound-waves', 'phys.stationary-waves'], 1],
+      ['phys.reflection-mirrors', 'Reflection of light & mirrors', ['phys.wave-motion'], 2],
+      ['phys.refraction', 'Refraction & total internal reflection', ['phys.reflection-mirrors'], 3],
+      ['phys.lenses', 'Lenses', ['phys.refraction'], 2],
+      ['phys.optical-instruments', 'Light and optical instruments', ['phys.lenses'], 2],
+      ['phys.dispersion-spectrum', 'Dispersion & the electromagnetic spectrum', ['phys.refraction'], 2],
+      ['phys.diffraction-interference', 'Diffraction & interference', ['phys.wave-motion'], 1],
+    ],
+  },
+  {
+    name: 'Electricity & Magnetism',
+    concepts: [
+      ['phys.electrostatics', 'Electrostatics', ['phys.f-units'], 2],
+      ['phys.electric-fields', 'Electric fields', ['phys.electrostatics'], 2],
+      ['phys.capacitance', 'Capacitance', ['phys.electric-fields'], 2],
+      ['phys.electric-cells', 'Electric cells', ['phys.electrostatics'], 1],
+      ['phys.current-electricity', 'Current electricity', ['phys.electric-fields', 'math.ratio-rate-proportion'], 3],
+      ['phys.resistance-circuits', 'Resistance & DC circuits', ['phys.current-electricity'], 3],
+      ['phys.meters-shunts', 'Measuring current & voltage (meters, shunts & multipliers)', ['phys.resistance-circuits'], 1],
+      ['phys.electrical-energy-power', 'Electrical energy & power', ['phys.current-electricity'], 2],
+      ['phys.magnetism', 'Magnets & magnetic fields', ['phys.measurements-units'], 2],
+      ['phys.electromagnets', 'Electromagnets & magnetic field patterns', ['phys.magnetism', 'phys.current-electricity'], 1],
+      ['phys.force-on-conductor', 'Force on a current-carrying conductor', ['phys.magnetism', 'phys.current-electricity'], 2],
+      ['phys.electromagnetic-induction', 'Electromagnetic induction', ['phys.magnetism', 'phys.current-electricity'], 3],
+      ['phys.ac-circuits', 'AC circuits', ['phys.electromagnetic-induction', 'phys.capacitance'], 2],
+      ['phys.transformers', 'Transformers & power transmission', ['phys.electromagnetic-induction', 'phys.ac-circuits'], 2],
+      ['phys.conduction-liquids-gases', 'Conduction through liquids & gases', ['phys.current-electricity', 'chem.f-atoms-ions'], 1],
+    ],
+  },
+  {
+    name: 'Modern Physics & Electronics',
+    concepts: [
+      ['phys.atomic-structure', 'Atomic structure', ['phys.electrostatics', 'chem.atomic-structure-periodicity'], 2],
+      ['phys.energy-levels-spectra', 'Energy levels & line spectra', ['phys.atomic-structure', 'phys.dispersion-spectrum'], 1],
+      ['phys.photoelectric-effect', 'Photoelectric effect', ['phys.atomic-structure', 'phys.wave-motion'], 2],
+      ['phys.thermionic-cathode', 'Thermionic emission & cathode rays', ['phys.atomic-structure', 'phys.electric-fields'], 1],
+      ['phys.x-rays', 'X-rays', ['phys.atomic-structure'], 1],
+      ['phys.radioactivity', 'Radioactivity', ['phys.atomic-structure'], 2],
+      ['phys.nuclear-physics', 'Nuclear physics', ['phys.radioactivity'], 2],
+      ['phys.semiconductors', 'Semiconductors & diodes', ['phys.current-electricity', 'phys.atomic-structure'], 1],
+      ['phys.transistors-electronics', 'Transistors & introductory electronics', ['phys.semiconductors'], 1],
+      ['phys.logic-gates', 'Logic gates', ['phys.transistors-electronics', 'math.sets'], 1],
+      ['phys.fibre-optics-lasers', 'Fibre optics & lasers', ['phys.refraction', 'phys.atomic-structure'], 1],
+    ],
+  },
+];

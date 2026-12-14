@@ -68,3 +68,37 @@ describe('UTME geometry', () => {
     });
   });
 });
+
+describe('exam support honesty + Literature naming', () => {
+  it('API flags JAMB supported and WAEC/NECO unsupported', async () => {
+    const app: any = Fastify();
+    await app.register(curriculumRoutes);
+    await app.ready();
+    const token = jwt.sign({ userId: 'u1', email: 'a@test.com', role: 'user' }, 'test-secret');
+    const headers = { authorization: `Bearer ${token}` };
+    const res = await app.inject({ method: 'GET', url: '/api/curriculum/exams', headers });
+    expect(res.statusCode).toBe(200);
+    const exams = JSON.parse(res.body).data;
+    const byCode = Object.fromEntries(exams.map((e: any) => [e.code, e]));
+    expect(byCode.JAMB.supported).toBe(true);
+    expect(byCode.WAEC.supported).toBe(false);
+    expect(byCode.NECO.supported).toBe(false);
+    expect(byCode.WAEC.supportNote).toMatch(/Not yet supported/);
+    await app.close();
+  });
+
+  it('Literature resolves under its canonical name and alias (no [] lookup)', async () => {
+    // @ts-expect-error plain-JS client module, no type declarations
+    const { EXAMS, CURRICULUM, getConceptsForSubject, resolveSubjectName } =
+      await import('../../src/lib/curriculum.js');
+    expect(EXAMS.JAMB.subjects).toContain('Literature in English');
+    expect(EXAMS.JAMB.supported).toBe(true);
+    expect(EXAMS.WAEC.supported).toBe(false);
+    expect(EXAMS.NECO.supported).toBe(false);
+    expect(CURRICULUM.JAMB['Literature in English']).toBeDefined();
+    expect(CURRICULUM.JAMB.Literature).toBeUndefined();
+    expect(resolveSubjectName('Literature')).toBe('Literature in English');
+    expect(getConceptsForSubject('JAMB', 'Literature').length).toBeGreaterThan(0);
+    expect(getConceptsForSubject('JAMB', 'Literature in English').length).toBeGreaterThan(0);
+  });
+});

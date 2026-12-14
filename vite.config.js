@@ -14,10 +14,17 @@ export default defineConfig({
     chunkSizeWarningLimit: 600,
     rollupOptions: {
       output: {
-        manualChunks: {
-          vendor: ['react', 'react-dom', 'react-router-dom'],
-          ui: ['framer-motion', 'lucide-react'],
-          query: ['@tanstack/react-query'],
+        // Function form (not the object form): with named entry lists,
+        // shared transitive deps were pulled into whichever chunk Rollup
+        // picked first, producing a circular chunk (query -> ui -> query).
+        // Assigning every node_modules module explicitly keeps the graph
+        // acyclic: query/ui/app all depend on vendor, never on each other.
+        manualChunks(id) {
+          if (!id.includes('node_modules')) return undefined;
+          if (id.includes('katex')) return 'katex';
+          if (id.includes('@tanstack/')) return 'query';
+          if (id.includes('framer-motion') || id.includes('lucide-react')) return 'ui';
+          return 'vendor';
         },
       },
     },

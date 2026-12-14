@@ -1,9 +1,15 @@
 import { getToken } from './authStore';
+import { selectSeedQuestions } from './seedBank/index.js';
+import { normalizeEnglishFields, ENGLISH_FORMAT_GUIDE, MATH_NOTATION_RULE } from './teaching';
 
 const API_BASE = import.meta.env.VITE_API_URL || '';
 
+function safeToken() {
+  try { return getToken() || ''; } catch { return ''; }
+}
+
 async function invokeLLM(opts) {
-  const token = getToken() || '';
+  const token = safeToken();
   const headers = { 'Content-Type': 'application/json' };
   if (token) headers['Authorization'] = `Bearer ${token}`;
   const body = {
@@ -27,7 +33,7 @@ async function invokeLLM(opts) {
 }
 
 function authHeaders() {
-  const token = getToken() || '';
+  const token = safeToken();
   return token ? { Authorization: `Bearer ${token}` } : {};
 }
 
@@ -96,7 +102,9 @@ export function validateQuestion(q, fallback = {}) {
   if (!Array.isArray(rawOptions) || rawOptions.length !== 4) return null;
   const options = rawOptions.map((o) => String(o ?? '').trim());
   if (options.some((o) => !o)) return null;
-  if (new Set(options.map(normalizeQuestionText)).size !== 4) return null;
+  // Distinctness keeps symbols: "x > 5" vs "x < 5" and "3" vs "-3" differ.
+  const optionKey = (o) => o.toLowerCase().replace(/\s+/g, ' ').trim().replace(/\.$/, '');
+  if (new Set(options.map(optionKey)).size !== 4) return null;
   const correct_index = extractCorrectIndex(q, options);
   if (correct_index === null || correct_index < 0 || correct_index > 3) return null;
   return {
@@ -113,7 +121,16 @@ export function validateQuestion(q, fallback = {}) {
     difficulty: q.difficulty || fallback.difficulty || 'intermediate',
     provenance: q.provenance || fallback.provenance || 'practice',
     source_label: q.source_label || fallback.source_label || '',
+    ...(q.topic ? { topic: q.topic } : {}),
+    ...(q.curriculum_concept ? { curriculum_concept: q.curriculum_concept } : {}),
+    ...(q.curriculum_topic ? { curriculum_topic: q.curriculum_topic } : {}),
+    // NOTE: internal seed-bank `verify` blocks are deliberately NOT copied
+    // here — they encode the answer key and must never reach the student.
     ...(q.year !== undefined ? { year: q.year } : {}),
+    ...(Array.isArray(q.hints) && q.hints.length ? { hints: q.hints.map(String) } : {}),
+    // English formats ride alongside the MCQ so the runner can render the
+    // shared passage / cloze gaps / novel / register context.
+    ...normalizeEnglishFields(q),
   };
 }
 
@@ -184,6 +201,16 @@ const QUESTIONS_SCHEMA = {
           options: { type: 'array', items: { type: 'string' } },
           correct_index: { type: 'integer' },
           explanation: { type: 'string' },
+          format: { type: 'string', enum: ['standard', 'passage', 'cloze', 'novel', 'registers'] },
+          passage_id: { type: 'string' },
+          passage_title: { type: 'string' },
+          passage_text: { type: 'string' },
+          cloze_text: { type: 'string' },
+          gap_number: { type: 'integer' },
+          register: { type: 'string' },
+          novel_title: { type: 'string' },
+          novel_author: { type: 'string' },
+          context: { type: 'string' },
         },
         required: ['question_text', 'options', 'correct_index', 'explanation'],
       },
@@ -193,6 +220,96 @@ const QUESTIONS_SCHEMA = {
 };
 
 const AI_BATCH_SIZE = 20; // larger single generations truncate at max_tokens
+
+/**
+ * Strict validation for AI-generated questions, beyond validateQuestion:
+ * a real worked explanation is required (not the defaulted one-liner), and
+ * the question must not leak its own answer ("the answer is B" in the stem).
+ * Anything failing is rejected, never repaired by guessing.
+ */
+export function validateAiQuestions(rawList, fallback = {}) {
+  const out = [];
+  const seen = new Set();
+  for (const raw of rawList || []) {
+    const explanation = String(raw?.explanation || raw?.solution || '').trim();
+    if (explanation.length < 40) continue;
+    const q = validateQuestion(raw, {
+      ...fallback,
+      provenance: 'ai_generated',
+      source_label: 'AI-generated practice — not an official exam question',
+    });
+    if (!q) continue;
+    if (/correct answer is|answer:\s*[a-d]\b/i.test(q.question_text)) continue;
+    const key = normalizeQuestionText(q.question_text);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(q);
+  }
+  return out;
+}
+
+/**
+ * Second-pass solve check: keep only questions where an independent solver
+ * (which never sees the generator's key) agrees with the generator's key.
+ * Missing/invalid verdicts reject the question — unverified AI questions are
+ * never served or stored.
+ */
+export function applySolverVerdicts(questions, verdicts) {
+  const byIndex = new Map();
+  for (const v of verdicts || []) {
+    if (v && Number.isInteger(v.index) && Number.isInteger(v.correct_index)) {
+      byIndex.set(v.index, v.correct_index);
+    }
+  }
+  return (questions || []).filter((q, i) => byIndex.get(i) === q.correct_index);
+}
+
+const SOLVER_SCHEMA = {
+  type: 'object',
+  properties: {
+    answers: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          index: { type: 'integer' },
+          correct_index: { type: 'integer' },
+        },
+        required: ['index', 'correct_index'],
+      },
+    },
+  },
+  required: ['answers'],
+};
+
+/** Independent solve pass at temperature 0; keys are withheld from the solver. */
+async function solveCheckBatch(questions) {
+  if (!questions.length) return [];
+  const listing = questions
+    .map(
+      (q, i) =>
+        `${i}. ${q.question_text}\n${q.options.map((o, j) => `   ${j}: ${o}`).join('\n')}`
+    )
+    .join('\n\n');
+  const result = await invokeLLM({
+    temperature: 0,
+    max_tokens: 1024,
+    messages: [
+      {
+        role: 'user',
+        content: `Solve each multiple-choice question independently and carefully. Work out the answer yourself; do not guess. If a question is ambiguous or has no correct option, use correct_index -1 for it.
+
+${listing}
+
+Return JSON: { "answers": [ { "index": 0, "correct_index": 0 }, ... ] } with one entry per question, in order.`,
+      },
+    ],
+    response_json_schema: SOLVER_SCHEMA,
+  });
+  const verdicts = Array.isArray(result) ? result : result?.answers;
+  if (!Array.isArray(verdicts)) return []; // unparseable solver output: reject all
+  return applySolverVerdicts(questions, verdicts);
+}
 
 async function generateBatch({ concept, difficulty, count, exam, subject, avoidTexts }) {
   const diff = difficulty || 'intermediate';
@@ -204,14 +321,16 @@ async function generateBatch({ concept, difficulty, count, exam, subject, avoidT
     messages: [
       {
         role: 'user',
-        content: `Generate exactly ${count} original MCQ practice questions on "${concept}"${subject ? ` in ${subject}` : ''}${exam ? ` for ${exam}` : ''} at ${diff} difficulty.
+        content: `Generate exactly ${count} original MCQ practice questions on "${concept || subject || 'the JAMB syllabus'}"${subject ? ` in ${subject}` : ''}${exam ? ` for ${exam}` : ''} at ${diff} difficulty.
 
 Rules:
 - Each question: question_text, exactly 4 options, correct_index (0-3), and a worked explanation showing the steps and why the correct option wins.
 - Exactly ONE option must be correct; the other three must be plausible traps a student might genuinely pick, but unambiguously wrong.
 - Verify your own answer before writing it — no question whose correct answer you are unsure of.
 - Vary the position of the correct option across questions; do not favour option A.
-- No duplicate or near-duplicate questions.${avoid.length ? `\n- Do NOT repeat these already-seen questions:\n${avoid.map((t) => `  - ${t}`).join('\n')}` : ''}
+- No duplicate or near-duplicate questions.
+- ${MATH_NOTATION_RULE}
+${/english/i.test(subject || '') ? `- ${ENGLISH_FORMAT_GUIDE}` : ''}${avoid.length ? `\n- Do NOT repeat these already-seen questions:\n${avoid.map((t) => `  - ${t}`).join('\n')}` : ''}
 
 Return JSON: { "questions": [ ... ] }`,
       },
@@ -219,14 +338,22 @@ Return JSON: { "questions": [ ... ] }`,
     response_json_schema: QUESTIONS_SCHEMA,
   });
   const questions = Array.isArray(result) ? result : result?.questions || [];
-  return dedupQuestions(questions, {
+  const candidates = validateAiQuestions(questions, {
     concept,
     subject,
     exam,
     difficulty: diff,
-    provenance: 'ai_generated',
-    source_label: 'AI-generated practice — not an official exam question',
   });
+  // Hardening: schema-valid is not enough. A second, independent solve pass
+  // (temperature 0, keys withheld) must agree with every key we serve.
+  // If the solver call fails, the batch is rejected rather than served
+  // unverified; generateQuestions may retry, and fetchQuestions still has
+  // the ALOC/local/seed tiers to fall back on.
+  try {
+    return await solveCheckBatch(candidates);
+  } catch {
+    return [];
+  }
 }
 
 /**
@@ -284,7 +411,9 @@ export async function generateQuestions({ concept, difficulty, count, exam, subj
 }
 
 /**
- * Fetch questions: ALOC past questions -> local DB -> AI generation.
+ * Fetch questions: ALOC past questions -> local DB -> bundled seed bank of
+ * ORIGINAL practice questions (offline, zero keys) -> AI generation
+ * (schema-validated + second-pass solve-checked).
  *
  * Contract: resolves to an ARRAY of questions (backward compatible), with
  * honest metadata attached as `array.meta`:
@@ -307,6 +436,7 @@ export async function fetchQuestions({
   exclude,
   seenQuestions,
   seen,
+  allowAi = true,
 }) {
   const requested = Math.max(0, count || 0);
   const sets = buildExcludeSets(exclude || seenQuestions || seen);
@@ -384,10 +514,19 @@ export async function fetchQuestions({
     }
   }
 
-  // 3) AI generation tops up whatever is still missing. If it throws, the
+  // 3) Bundled seed bank: original authored practice, clearly labelled,
+  //    available offline with no ALOC/Groq keys. Concept-filtered strictly
+  //    (no off-concept filler); seen-exclusion and dedup still apply, and
+  //    validateQuestion strips the internal verify/answer-key blocks.
+  if (pool.length < requested) {
+    const seed = selectSeedQuestions({ subject, concept, difficulty });
+    addToPool(shuffleQuestions(dedupQuestions(seed, { exam })), 'seed_original');
+  }
+
+  // 4) AI generation tops up whatever is still missing. If it throws, the
   //    partial pool from tiers 1-2 is returned (with shortfall flagged)
   //    instead of being discarded.
-  if (pool.length < requested) {
+  if (pool.length < requested && allowAi) {
     try {
       const aiQs = await generateQuestions({
         concept,

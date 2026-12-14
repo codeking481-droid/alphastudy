@@ -37,6 +37,8 @@ export interface AlocNormalizeContext {
 
 export interface NormalizedQuestion {
   concept: string;
+  /** Precise topic/concept tag inferred from the question text (or search). */
+  topic: string;
   exam: string;
   subject: string;
   questionText: string;
@@ -144,11 +146,76 @@ function extractCorrectIndex(q: any, options: string[]): number | null {
     q.correct_answer,
     q.correctAnswer,
   ];
+  // Answer verification: EVERY present answer field must parse, and all must
+  // agree. A payload carrying e.g. answer:"B" and correct_index:0 is corrupt
+  // or mis-mapped — reject it rather than guess which field to trust.
+  let agreed: number | null = null;
   for (const candidate of candidates) {
     if (candidate === undefined || candidate === null || candidate === '') continue;
-    // First present answer field wins; if it is unparseable we reject the
-    // question instead of falling through to a guess.
-    return parseAnswerIndex(candidate, options);
+    const parsed = parseAnswerIndex(candidate, options);
+    if (parsed === null) return null;
+    if (agreed === null) agreed = parsed;
+    else if (parsed !== agreed) return null;
+  }
+  return agreed;
+}
+
+// ---------------------------------------------------------------------------
+// Concept tagging. ALOC rows arrive untagged (or tagged only by the search
+// term used to fetch them). Keyword rules map question text onto the concept
+// names in src/lib/curriculum.js (JAMB) so concept-filtered practice can find
+// synced rows. Rules are ordered specific-first; no match -> fall back to the
+// search term / subject, never to a guessed concept.
+// ---------------------------------------------------------------------------
+
+const CONCEPT_RULES: Array<{ subject?: string; concept: string; patterns: RegExp[] }> = [
+  { subject: 'Mathematics', concept: 'Indices and logarithms', patterns: [/log(arithm)?\b/i, /\bindices\b/i, /\bsurd/i] },
+  { subject: 'Mathematics', concept: 'Sets', patterns: [/\bsets?\b.*\b(union|intersection|subset|elements?)\b/i, /\bvenn\b/i] },
+  { subject: 'Mathematics', concept: 'Progression (sequences & series)', patterns: [/arithmetic progression|geometric progression|\bAP\b|\bGP\b|nth term|sum to infinity/i] },
+  { subject: 'Mathematics', concept: 'Matrices & determinants', patterns: [/matri(x|ces)|determinant/i] },
+  { subject: 'Mathematics', concept: 'Differentiation', patterns: [/differentiat|dy\/dx|gradient of the curve|stationary point/i] },
+  { subject: 'Mathematics', concept: 'Integration', patterns: [/integrat|∫|area under the curve/i] },
+  { subject: 'Mathematics', concept: 'Probability', patterns: [/probabilit|dice|coin.*toss|picked at random/i] },
+  { subject: 'Mathematics', concept: 'Trigonometry', patterns: [/\b(sin|cos|tan)\b|sine rule|cosine rule|angle of elevation/i] },
+  { subject: 'Mathematics', concept: 'Circle geometry', patterns: [/circle|chord|tangent to|circumference|arc\b/i] },
+  { subject: 'Mathematics', concept: 'Polynomials', patterns: [/quadratic|polynomial|factoris|roots? of the equation|simultaneous/i] },
+  { subject: 'Mathematics', concept: 'Number bases', patterns: [/base\s*\d|binary|in base/i] },
+  { subject: 'Mathematics', concept: 'Fractions, decimals, percentages', patterns: [/percent|fraction|decimal/i] },
+  { subject: 'Physics', concept: 'Current electricity', patterns: [/resistor|ohm|current.*(amp|circuit)|voltage|resistance/i] },
+  { subject: 'Physics', concept: 'Capacitance', patterns: [/capacitor|capacitance/i] },
+  { subject: 'Physics', concept: 'Wave motion', patterns: [/wavelength|frequency.*wave|wave.*speed/i] },
+  { subject: 'Physics', concept: 'Light and optical instruments', patterns: [/lens|mirror|refract|focal length|image formed/i] },
+  { subject: 'Physics', concept: 'Work, energy and power', patterns: [/kinetic energy|potential energy|work done|power.*watt/i] },
+  { subject: 'Physics', concept: "Newton's laws of motion", patterns: [/momentum|friction|net force|newton/i] },
+  { subject: 'Physics', concept: 'Motion in one dimension', patterns: [/accelerat|velocity|displacement|projectile/i] },
+  { subject: 'Physics', concept: 'Ideal gas laws', patterns: [/boyle|charles|gas.*(pressure|volume|temperature)/i] },
+  { subject: 'Physics', concept: 'Nuclear physics', patterns: [/half-life|radioactiv|alpha particle|beta|gamma ray|nuclear/i] },
+  { subject: 'Chemistry', concept: 'Electrochemistry', patterns: [/electrolysis|electrode|cathode|anode|faraday/i] },
+  { subject: 'Chemistry', concept: 'Chemical equilibrium', patterns: [/equilibrium|le chatelier|kc\b/i] },
+  { subject: 'Chemistry', concept: 'Reaction kinetics', patterns: [/rate of reaction|catalyst|activation energy/i] },
+  { subject: 'Chemistry', concept: 'Acids, bases & salts', patterns: [/\bacid\b|\balkali\b|titration|\bph\b|neutralis/i] },
+  { subject: 'Chemistry', concept: 'Hydrocarbons', patterns: [/alkane|alkene|alkyne|hydrocarbon|crude oil|cracking/i] },
+  { subject: 'Chemistry', concept: 'Alcohols, aldehydes, ketones', patterns: [/ethanol|alcohol|aldehyde|ketone|fermentation/i] },
+  { subject: 'Chemistry', concept: 'Carboxylic acids & esters', patterns: [/ester|carboxylic|ethanoic/i] },
+  { subject: 'Chemistry', concept: 'Chemical bonding', patterns: [/ionic bond|covalent|bonding|electronegativ/i] },
+  { subject: 'Chemistry', concept: 'Atomic structure & periodicity', patterns: [/atomic number|electronic configuration|isotope|periodic/i] },
+  { subject: 'Use of English', concept: 'Reading comprehension', patterns: [/passage|according to the (passage|writer)/i] },
+  { subject: 'Use of English', concept: 'Synonyms & antonyms', patterns: [/nearest in meaning|opposite in meaning|synonym|antonym/i] },
+  { subject: 'Use of English', concept: 'Idioms & figurative language', patterns: [/idiom|proverb|figurative/i] },
+  { subject: 'Use of English', concept: 'Stress patterns', patterns: [/stress.*syllable|syllable.*stress/i] },
+  { subject: 'Use of English', concept: 'Subject-verb agreement', patterns: [/neither.*nor|each of the/i] },
+];
+
+/** Infer a curriculum concept tag from question text; null when unsure. */
+export function tagAlocConcept(subject: string, questionText: string): string | null {
+  const text = String(questionText || '');
+  for (const rule of CONCEPT_RULES) {
+    if (rule.subject && subject && rule.subject.toLowerCase() !== subject.toLowerCase()) {
+      // Allow English aliases to match Use of English rules.
+      const englishAlias = /english/i.test(subject) && rule.subject === 'Use of English';
+      if (!englishAlias) continue;
+    }
+    if (rule.patterns.some((re) => re.test(text))) return rule.concept;
   }
   return null;
 }
@@ -180,12 +247,16 @@ export function normalizeAlocQuestion(
   const year = q.year ?? context.year;
 
   // Concept tagging: the search/concept term the sync was requested for wins,
-  // so concept-filtered practice can actually match synced rows. Previously
-  // concept was always stored as the subject, making targeting impossible.
+  // then any tag on the row, then a keyword-inferred curriculum concept,
+  // then the subject. Previously concept was always stored as the subject,
+  // making targeting impossible. `topic` keeps the most precise label.
+  const inferred = tagAlocConcept(subject, questionText);
   const concept =
     asCleanString(context.search) ||
     asCleanString(q.concept ?? q.topic) ||
+    inferred ||
     subject;
+  const topic = asCleanString(q.topic) || inferred || concept;
 
   const difficultyRaw = asCleanString(q.difficulty)?.toLowerCase();
   const difficulty =
@@ -195,6 +266,7 @@ export function normalizeAlocQuestion(
 
   return {
     concept,
+    topic,
     exam,
     subject,
     questionText,

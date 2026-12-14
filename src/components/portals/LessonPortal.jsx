@@ -4,8 +4,14 @@ import {
   BookOpen, Lightbulb, AlertTriangle, Brain, Target, CheckCircle2, XCircle, ArrowRight, Scale, Zap,
 } from "lucide-react";
 import PortalShell from "./PortalShell";
-import { teachLesson } from "@/lib/alphaEngine";
-import { Button } from "@/components/ui/button";
+import MathText from "./MathText";
+import HintLadder from "./HintLadder";
+import SocraticPanel from "./SocraticPanel";
+import { teachLesson, generateHintLadder } from "@/lib/alphaEngine";
+import { buildHintLadder } from "@/lib/teaching";
+import { Button as ButtonBase } from "@/components/ui/button";
+
+const Button = /** @type {any} */ (ButtonBase);
 
 const KIND = {
   analogy: { icon: Lightbulb, color: "amber", label: "Think of it like this" },
@@ -36,7 +42,7 @@ function TeachCard({ kind, heading, body }) {
         </span>
         {heading || meta.label}
       </div>
-      <div className="text-sm leading-relaxed pl-9 whitespace-pre-line">{body}</div>
+      <MathText text={body} className="text-sm leading-relaxed pl-9 whitespace-pre-line block" as="div" />
     </div>
   );
 }
@@ -48,6 +54,13 @@ export default function LessonPortal({ config = {}, onComplete, onExit }) {
   const [step, setStep] = useState(0);
   const [checkAnswer, setCheckAnswer] = useState(null);
   const [checkRevealed, setCheckRevealed] = useState(false);
+  // Socratic/hint assistance on the check question — tracked honestly so a
+  // hint-assisted check is never reported as independent understanding.
+  const [checkState, setCheckState] = useState(null); // 'correct'|'wrong'|'revealed'
+  const [hintLevel, setHintLevel] = useState(0);
+  const [ladder, setLadder] = useState(null);
+  const [retries, setRetries] = useState(0);
+  const [firstAttemptCorrect, setFirstAttemptCorrect] = useState(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -69,6 +82,12 @@ export default function LessonPortal({ config = {}, onComplete, onExit }) {
         lesson?.check_question && checkAnswer !== null
           ? checkAnswer === lesson.check_question.correct_index
           : null,
+      check_first_attempt_correct: firstAttemptCorrect,
+      check_hint_level: hintLevel,
+      check_retries: retries,
+      check_assisted: hintLevel > 0 || retries > 0 || checkState === "revealed",
+      check_independent_correct:
+        firstAttemptCorrect === true && hintLevel === 0 && retries === 0,
     });
 
   if (err) {
@@ -118,6 +137,48 @@ export default function LessonPortal({ config = {}, onComplete, onExit }) {
   const isCheck = card && card.kind === "check";
   const isLast = step >= cards.length - 1;
 
+  const checkQuestion = lesson.check_question
+    ? {
+        question_text: lesson.check_question.question,
+        options: lesson.check_question.options || [],
+        correct_index: lesson.check_question.correct_index,
+        explanation: lesson.check_question.explanation,
+        concept: config.concept,
+        subject: config.subject,
+      }
+    : null;
+
+  const revealHint = (level) => {
+    setHintLevel((h) => Math.max(h, level));
+    if (level >= 4) {
+      setCheckState("revealed");
+      setCheckRevealed(true);
+    }
+    if (level === 1 && !ladder && checkQuestion) {
+      generateHintLadder(checkQuestion, config)
+        .then((aiLadder) => setLadder((prev) => prev || aiLadder))
+        .catch(() => {});
+    }
+  };
+
+  const submitCheck = () => {
+    if (!checkQuestion || checkAnswer === null) return;
+    const correct = checkAnswer === checkQuestion.correct_index;
+    if (firstAttemptCorrect === null) setFirstAttemptCorrect(correct);
+    if (correct) {
+      setCheckState("correct");
+      setCheckRevealed(true);
+    } else {
+      // Wrong: Socratic first — do not reveal the answer yet.
+      setCheckState("wrong");
+    }
+  };
+
+  const retryCheck = () => {
+    setRetries((r) => r + 1);
+    setCheckState(null);
+  };
+
   const next = () => {
     if (isLast) { finish(); return; }
     setStep((s) => s + 1);
@@ -160,7 +221,7 @@ export default function LessonPortal({ config = {}, onComplete, onExit }) {
                   </span>
                   Quick check
                 </div>
-                <div className="text-base font-medium mb-4">{card.question}</div>
+                <MathText text={card.question} className="text-base font-medium mb-4 block" as="div" />
                 <div className="space-y-2">
                   {card.options.map((opt, i) => {
                     const isCorrect = i === card.correct_index;
@@ -168,7 +229,7 @@ export default function LessonPortal({ config = {}, onComplete, onExit }) {
                     return (
                       <button
                         key={i}
-                        disabled={checkRevealed}
+                        disabled={checkRevealed || checkState === "wrong"}
                         onClick={() => setCheckAnswer(i)}
                         className={`w-full text-left px-4 py-3 rounded-xl border text-sm transition ${
                           checkRevealed && isCorrect
@@ -181,19 +242,41 @@ export default function LessonPortal({ config = {}, onComplete, onExit }) {
                         }`}
                       >
                         <span className="font-mono mr-2 text-muted-foreground">{String.fromCharCode(65 + i)}.</span>
-                        {opt}
+                        <MathText text={opt} />
                         {checkRevealed && isCorrect && <CheckCircle2 className="inline w-4 h-4 ml-2 text-emerald-600" />}
                         {checkRevealed && chosen && !isCorrect && <XCircle className="inline w-4 h-4 ml-2 text-rose-600" />}
                       </button>
                     );
                   })}
                 </div>
-                {!checkRevealed && (
-                  <Button className="mt-4" disabled={checkAnswer === null} onClick={() => setCheckRevealed(true)}>
-                    Check answer
-                  </Button>
+                {!checkRevealed && checkState !== "wrong" && checkQuestion && (
+                  <>
+                    <HintLadder
+                      ladder={ladder || buildHintLadder(checkQuestion)}
+                      level={hintLevel}
+                      onReveal={revealHint}
+                    />
+                    <Button className="mt-4" disabled={checkAnswer === null} onClick={submitCheck}>
+                      Check answer
+                    </Button>
+                  </>
                 )}
-                {checkRevealed && <div className="mt-3 text-sm text-muted-foreground">{card.explanation}</div>}
+                {checkState === "wrong" && checkQuestion && (
+                  <SocraticPanel
+                    question={checkQuestion}
+                    chosenIndex={checkAnswer}
+                    config={config}
+                    onRetry={retryCheck}
+                    onReveal={() => revealHint(4)}
+                  />
+                )}
+                {checkRevealed && (
+                  <MathText
+                    text={card.explanation}
+                    className="mt-3 text-sm text-muted-foreground whitespace-pre-line block"
+                    as="div"
+                  />
+                )}
               </div>
             ) : (
               <TeachCard kind={card.kind} heading={card.heading} body={card.body} />
