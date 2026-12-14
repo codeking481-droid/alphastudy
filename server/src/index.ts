@@ -8,6 +8,7 @@ import { getEnv } from './config/env.js';
 import { closeDb, getPglite, isEmbeddedDb } from './db/index.js';
 import { autoMigrate } from './db/automigrate.js';
 import { errorHandler } from './middleware/errors.js';
+import { cacheControlFor } from './cacheHeaders.js';
 import { healthRoutes } from './routes/health.js';
 import { llmRoutes } from './routes/llm.js';
 import { authRoutes } from './routes/auth.js';
@@ -108,12 +109,22 @@ async function buildServer() {
   const distPath = possibleDistPaths.find(p => fs.existsSync(path.join(p, 'index.html')));
   if (distPath) {
     app.log.info(`Serving frontend from ${distPath}`);
-    await app.register(fastifyStatic, { root: distPath, prefix: '/', decorateReply: true });
+    await app.register(fastifyStatic, {
+      root: distPath,
+      prefix: '/',
+      decorateReply: true,
+      // Shell/worker/manifest must revalidate (no-cache) or browsers
+      // heuristically cache an old bundle across deploys; hashed
+      // /assets/* are immutable. See cacheHeaders.ts.
+      setHeaders: (reply, filePath) => {
+        reply.header('Cache-Control', cacheControlFor(filePath));
+      },
+    });
     app.setNotFoundHandler((request, reply) => {
       if (request.url.startsWith('/api/')) {
         return reply.status(404).send({ success: false, error: 'Not found' });
       }
-      return reply.sendFile('index.html');
+      return reply.header('Cache-Control', 'no-cache').sendFile('index.html');
     });
   } else {
     app.log.warn('No frontend dist/ found — API-only mode');

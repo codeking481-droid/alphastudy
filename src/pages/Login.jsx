@@ -1,44 +1,23 @@
-import React, { useState, useEffect } from "react";
+import React, { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { LogIn, Mail, Lock, Loader2, WifiOff, ServerCrash } from "lucide-react";
+import { LogIn, Mail, Lock, Loader2, ServerCrash } from "lucide-react";
 import AuthLayout from "@/components/AuthLayout";
 import { useAuth } from "@/lib/AuthContext";
 
-import { API_BASE, isHealthResponse } from "@/lib/apiConfig";
+import { useServerHealth } from "@/lib/useServerHealth";
+import ServerStatusBanner from "@/components/ServerStatusBanner";
 
 export default function Login() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
-  const [serverStatus, setServerStatus] = useState("checking"); // "checking" | "online" | "offline"
+  const { status: serverStatus, retry: retryServer } = useServerHealth();
   const { login } = useAuth();
   const navigate = useNavigate();
-
-  // Check if API server is reachable on mount
-  useEffect(() => {
-    let cancelled = false;
-    const checkServer = async () => {
-      try {
-        // Try the health endpoint or a lightweight check
-        const healthUrl = API_BASE ? `${API_BASE}/api/health` : '/api/health';
-        const res = await fetch(healthUrl, { method: 'GET', signal: AbortSignal.timeout(5000) });
-        const body = await res.json().catch(() => null);
-        if (!cancelled) {
-          setServerStatus(isHealthResponse({
-            ok: res.ok, contentType: res.headers.get('content-type') || '', body,
-          }) ? "online" : "offline");
-        }
-      } catch {
-        if (!cancelled) setServerStatus("offline");
-      }
-    };
-    checkServer();
-    return () => { cancelled = true; };
-  }, []);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -63,22 +42,13 @@ export default function Login() {
   };
 
   return (
-    <AuthLayout icon={LogIn} title="Welcome back" subtitle="Log in to your account"
-      footer={<>{`Don't have an account?`} <Link to="/register" className="text-primary font-medium hover:underline">Create one</Link></>}
+    <AuthLayout icon={LogIn} title="Welcome back" subtitle="Log in and continue your 0 → 100 journey"
+      footer={<>{`Don't have an account?`} <Link to="/register" className="font-bold text-emerald-400 underline-offset-2 hover:underline">Create one</Link></>}
     >
-      {/* Server status indicator */}
-      {serverStatus === "offline" && (
-        <div className="mb-4 p-3 rounded-lg bg-amber-50 border border-amber-200 text-amber-800 text-sm flex items-start gap-2">
-          <WifiOff className="w-4 h-4 mt-0.5 flex-shrink-0" />
-          <div>
-            <div className="font-medium">Server is not reachable</div>
-            <div className="text-xs mt-1 opacity-80">The backend server may be starting up. You can try logging in — it may work once the server is ready.</div>
-          </div>
-        </div>
-      )}
+      <ServerStatusBanner status={serverStatus} onRetry={retryServer} actionLabel="You can still try logging in — it may work once the server is ready." />
 
       {error && (
-        <div className="mb-4 p-3 rounded-lg bg-destructive/10 text-destructive text-sm flex items-start gap-2">
+        <div className="mb-4 p-3 rounded-lg border border-red-500/30 bg-red-500/10 text-red-700 text-sm flex items-start gap-2">
           <ServerCrash className="w-4 h-4 mt-0.5 flex-shrink-0" />
           <span>{error}</span>
         </div>
@@ -89,22 +59,22 @@ export default function Login() {
           <Label htmlFor="email">Email</Label>
           <div className="relative">
             <Mail className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-            <Input id="email" type="email" autoFocus placeholder="you@example.com" value={email} onChange={(e) => setEmail(e.target.value)} className="pl-10 h-12" required />
+            <Input id="email" type="email" autoComplete="email" autoFocus placeholder="you@example.com" value={email} onChange={(e) => setEmail(e.target.value)} className="pl-10 h-12" required />
           </div>
         </div>
         <div className="space-y-2">
           <Label htmlFor="password">Password</Label>
           <div className="relative">
             <Lock className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-            <Input id="password" type="password" placeholder="••••••••" value={password} onChange={(e) => setPassword(e.target.value)} className="pl-10 h-12" required />
+            <Input id="password" type="password" autoComplete="current-password" placeholder="••••••••" value={password} onChange={(e) => setPassword(e.target.value)} className="pl-10 h-12" required />
           </div>
         </div>
         <div className="text-right">
-          <Link to="/forgot-password" className="text-sm text-primary font-medium hover:underline">
+          <Link to="/forgot-password" className="text-sm font-bold text-emerald-400 underline-offset-2 hover:underline">
             Forgot password?
           </Link>
         </div>
-        <Button type="submit" className="w-full h-12 font-medium" disabled={loading}>
+        <Button type="submit" className="h-12 w-full rounded-2xl bg-game-gradient text-base font-bold text-white shadow-lift hover:opacity-95" disabled={loading}>
           {loading ? <><Loader2 className="w-4 h-4 mr-2 animate-spin" />Logging in...</> : "Log in"}
         </Button>
       </form>
