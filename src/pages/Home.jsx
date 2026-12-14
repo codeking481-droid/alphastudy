@@ -1,13 +1,23 @@
 import React, { useState, useEffect, useRef, useCallback } from "react";
 import { Link } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
-import { Sparkles, Volume2, VolumeX, Notebook, Menu, History, Trash2, Plus, Timer, Gauge, LogOut } from "lucide-react";
+import { Sparkles, Volume2, VolumeX, Notebook, Menu, History, Trash2, Plus, Timer, Gauge, LogOut, Layers } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from "@/components/ui/sheet";
 import ChatMessage from "@/components/alpha/ChatMessage";
 import StudyHud from "@/components/alpha/StudyHud";
 import DailyMission from "@/components/alpha/DailyMission";
+import StudyPlanCard from "@/components/alpha/StudyPlanCard";
+import MistakeBook from "@/components/alpha/MistakeBook";
+import MasteryHeatmap from "@/components/alpha/MasteryHeatmap";
+import ChallengeCard from "@/components/alpha/ChallengeCard";
+import LeagueCard from "@/components/alpha/LeagueCard";
+import ShareReportCard from "@/components/alpha/ShareReportCard";
+import A11yToggle from "@/components/alpha/A11yToggle";
+import { mockTrendFromHistory } from "@/lib/readiness";
+import { loadMockHistory } from "@/lib/mockExam";
+import { loadStudySettings } from "@/lib/studyPlan";
 import { nextActionStep, oneMoreLabel } from "@/lib/vision";
 import { celebrate, shouldCelebrateSession, studyXp, levelUpBetween } from "@/lib/fun";
 import ChatInput from "@/components/alpha/ChatInput";
@@ -145,6 +155,14 @@ function speedDrillAction(records) {
   };
 }
 
+function flashcardsAction(records, mistakes) {
+  return {
+    type: "portal", portal: "flashcards", exam: "JAMB",
+    records, mistakes, examDate: loadStudySettings().examDate || undefined,
+    title: "Flashcards", cta: "Review cards",
+  };
+}
+
 function lessonAction(exam, subject, concept, title) {
   return {
     type: "portal", portal: "lesson", concept, subject, exam: exam || "JAMB",
@@ -237,10 +255,12 @@ export default function Home() {
   const [ttsOn, setTtsOn] = useState(false);
   const [dueReviews, setDueReviews] = useState([]);
   const [learningRecords, setLearningRecords] = useState([]);
+  const [learningMistakes, setLearningMistakes] = useState([]);
+  const [toolbox, setToolbox] = useState(null); // plan|cards|mistakes|map|challenge|league|share|reading
   const [activeMission, setActiveMission] = useState(null);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [savedNoteKeys, setSavedNoteKeys] = useState(() => new Set());
-  const { logout } = useAuth();
+  const { logout, user } = useAuth();
   const navigate = useNavigate();
   const scrollRef = useRef(null);
   const messageRefs = useRef({});
@@ -268,6 +288,7 @@ export default function Home() {
     try {
       const state = await loadLearningState(await learningOpts()).catch(() => ({ records: [], mistakes: [], dueReviews: [] }));
       setLearningRecords(state.records);
+      setLearningMistakes(state.mistakes || []);
       setDueReviews(state.dueReviews);
 
       let list = [];
@@ -417,7 +438,7 @@ export default function Home() {
     setActivePortal({ type: action.portal, config: action, sessionId, launchKey: sessionId });
     // Server enum has no mock_exam/speed_drill; store nearest value and
     // keep the real portal name inside config.
-    const enumType = { mock_exam: "exam", speed_drill: "practice" }[action.portal] || action.portal;
+    const enumType = { mock_exam: "exam", speed_drill: "practice", flashcards: "practice" }[action.portal] || action.portal;
     hasApi().then(async (api) => {
       if (!api) return;
       const session = await db.entities.PortalSession.create({
@@ -454,6 +475,24 @@ export default function Home() {
       }).catch((e) => console.warn("Mission create failed:", e?.message));
     }
     await launchPortal(action);
+  };
+
+  // Toolbox step launcher: plan/mistake/heatmap/challenge steps all
+  // funnel through the same portal actions as the mission loop.
+  const launchStep = (step) => {
+    if (!step) return;
+    if (step.kind === "flashcards") { handleAction(flashcardsAction(learningRecords, learningMistakes)); return; }
+    if (step.kind === "speed" || step.challenge) {
+      handleAction({
+        ...speedDrillAction(learningRecords),
+        subject: step.subject, concept: step.concept,
+        question_count: step.challenge?.count || step.question_count || 10,
+        challenge: step.challenge || null,
+        title: step.challenge ? "60-second sprint challenge" : "Speed drill",
+      });
+      return;
+    }
+    handleAction(stepAction(step, seenQuestionsOf(learningRecords)));
   };
 
   // ── Portal Complete ─────────────────────────────────────────────
@@ -505,6 +544,21 @@ export default function Home() {
         missionUpdate = { id: activeMission.id, currentStep: nextStep, status: done ? "completed" : "active" };
         setActiveMission(missionState);
       }
+    }
+
+    // Flashcards are self-graded recall: close, celebrate honestly, and
+    // never route through recordAttempt/mastery evidence.
+    if (portalType === "flashcards") {
+      setActivePortal(null);
+      persistPortalResult({ cfg, portalType, result, sessionId: portal.sessionId, missionUpdate });
+      if (!result.aborted && result.total > 0) {
+        celebrate("session");
+        await pushAlpha(
+          `**${sessionLabel}** — recall practice done. Cards you marked Again/Hard will return sooner; Easy cards space out. ` +
+          `Self-graded cards don't move mastery — prove it in a timed round when you're ready.`,
+          { action: oneMoreAction(learningRecords, dueReviews) });
+      }
+      return;
     }
 
     // Diagnostic queue: next sampled concept opens immediately; the
@@ -712,12 +766,14 @@ export default function Home() {
         const state = await loadLearningState(opts).catch(() => null);
         if (state) {
           setLearningRecords(state.records);
+          setLearningMistakes(state.mistakes || []);
           setDueReviews(state.dueReviews);
           outcome = { records: state.records, mistakes: state.mistakes, dueReviews: state.dueReviews };
         }
       } else if (!result.aborted && cfg.concept && (result.total || 0) > 0) {
         outcome = await recordAttempt(cfg, result, { ...opts, portalType });
         setLearningRecords(outcome.records);
+        if (outcome.mistakes) setLearningMistakes(outcome.mistakes);
         setDueReviews(outcome.dueReviews);
         if (opts.db && outcome.persisted !== "api") {
           toast({
@@ -889,6 +945,10 @@ export default function Home() {
               Mission · {Math.min((activeMission.current_step || 0) + 1, activeMission.steps.length)}/{activeMission.steps.length}
             </Badge>
           )}
+          <button className="h-8 px-2 inline-flex items-center rounded-md text-sm hover:bg-accent transition" title="Flashcards — recall practice + formula sheets"
+            onClick={() => handleAction(flashcardsAction(learningRecords, learningMistakes))}>
+            <Layers className="w-4 h-4" /><span className="hidden sm:inline ml-1">Cards</span>
+          </button>
           <button className="h-8 px-2 inline-flex items-center rounded-md text-sm hover:bg-accent transition" title="Speed drill — train at real UTME pace"
             onClick={() => handleAction(speedDrillAction(learningRecords))}>
             <Gauge className="w-4 h-4" /><span className="hidden sm:inline ml-1">Drill</span>
@@ -918,6 +978,33 @@ export default function Home() {
           dueReviews={dueReviews}
           onLaunchStep={(step) => handleAction(stepAction(step, seenQuestionsOf(learningRecords)))}
         />
+      )}
+
+      {!activePortal && !loading && (
+        <div className="shrink-0 border-b bg-background">
+          <div className="max-w-3xl mx-auto px-3 sm:px-4 py-2">
+            <div className="flex gap-1.5 overflow-x-auto pb-1" role="tablist" aria-label="Study toolbox">
+              {[["plan","📅 Plan"],["mistakes","📓 Mistakes"],["map","🗺️ Mastery map"],["challenge","⚔️ Challenge"],["league","🏆 League"],["share","👨‍👩‍👧 Share"],["reading","🔤 Reading"]].map(([id,label]) => (
+                <button key={id} type="button" role="tab" aria-selected={toolbox===id}
+                  onClick={() => setToolbox(toolbox===id ? null : id)}
+                  className={`shrink-0 text-xs font-semibold px-3 min-h-9 rounded-full border transition ${toolbox===id ? "bg-indigo-600 text-white border-indigo-600" : "bg-card hover:bg-accent"}`}>
+                  {label}
+                </button>
+              ))}
+            </div>
+            {toolbox && (
+              <div className="max-h-[46dvh] overflow-y-auto py-2 space-y-3">
+                {toolbox === "plan" && <StudyPlanCard records={learningRecords} dueReviews={dueReviews} mistakes={learningMistakes} onLaunchStep={launchStep} />}
+                {toolbox === "mistakes" && <MistakeBook mistakes={learningMistakes} onRetry={launchStep} />}
+                {toolbox === "map" && <MasteryHeatmap records={learningRecords} onLaunchStep={launchStep} />}
+                {toolbox === "challenge" && <ChallengeCard records={learningRecords} onLaunchStep={launchStep} challengerName={user?.email?.split("@")[0]} />}
+                {toolbox === "league" && <LeagueCard />}
+                {toolbox === "share" && <ShareReportCard records={learningRecords} name={user?.email?.split("@")[0]} mockTrend={mockTrendFromHistory(loadMockHistory())} />}
+                {toolbox === "reading" && <A11yToggle />}
+              </div>
+            )}
+          </div>
+        </div>
       )}
 
       <div className="flex-1 relative overflow-hidden">

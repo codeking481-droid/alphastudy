@@ -13,6 +13,8 @@ import { llmRoutes } from './routes/llm.js';
 import { authRoutes } from './routes/auth.js';
 import { alocRoutes } from './routes/aloc.js';
 import { curriculumRoutes } from './routes/curriculum.js';
+import { leagueRoutes } from './routes/league.js';
+import { reportRoutes } from './routes/reports.js';
 import { registerEntityRoutes } from './routes/entity.js';
 import {
   conversationMessages, learningRecords, mistakes, missions,
@@ -57,6 +59,8 @@ async function buildServer() {
   await app.register(authRoutes);
   await app.register(alocRoutes);
   await app.register(curriculumRoutes);
+  await app.register(leagueRoutes);
+  await app.register(reportRoutes);
 
   // Entity routes. Private user-owned records are user-scoped (another
   // user's record 404s on get/update/delete — IDOR protection). Question and

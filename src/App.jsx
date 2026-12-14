@@ -7,6 +7,8 @@ import PageNotFound from '@/pages/PageNotFound';
 import { AuthProvider, useAuth } from '@/lib/AuthContext';
 import ScrollToTop from '@/components/ScrollToTop';
 import Home from '@/pages/Home';
+import Landing from '@/pages/Landing';
+import ShareReport from '@/pages/ShareReport';
 import Notes from '@/pages/Notes';
 import Login from '@/pages/Login';
 import ForgotPassword from '@/pages/ForgotPassword';
@@ -44,8 +46,11 @@ const AuthenticatedApp = () => {
       <Route path="/register" element={isAuthenticated ? <Navigate to="/" replace /> : <Register />} />
       <Route path="/forgot-password" element={<ForgotPassword />} />
       <Route path="/reset-password" element={<ResetPassword />} />
+      {/* Root is public: logged-out visitors (and Google) see the landing
+          page; signed-in students go straight to their study home. */}
+      <Route path="/" element={isAuthenticated ? <Home /> : <Landing />} />
+      <Route path="/share" element={<ShareReport />} />
       <Route element={<ProtectedRoute />}>
-        <Route path="/" element={<Home />} />
         <Route path="/notes" element={<Notes />} />
       </Route>
       <Route path="*" element={<PageNotFound />} />
