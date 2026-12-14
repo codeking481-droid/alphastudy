@@ -15,10 +15,10 @@ export default function ActionCard({ action, onAction }) {
     <motion.div
       initial={{ opacity: 0, scale: 0.97 }}
       animate={{ opacity: 1, scale: 1 }}
-      className={`rounded-2xl border border-l-4 ${theme.accentBorder} bg-card p-4 shadow-sm`}
+      className={`rounded-3xl border border-l-4 ${theme.accentBorder} bg-card p-4 shadow-soft`}
     >
       <div className="flex items-center gap-2 mb-1">
-        <div className={`w-8 h-8 rounded-lg ${theme.icon} flex items-center justify-center`}>
+        <div className={`w-9 h-9 rounded-xl ${theme.icon} flex items-center justify-center`}>
           <Icon className="w-4 h-4" />
         </div>
         <div className="font-medium text-sm">{action.title || `${label} Portal`}</div>
@@ -32,7 +32,7 @@ export default function ActionCard({ action, onAction }) {
       </div>
       <button
         onClick={onAction}
-        className="inline-flex items-center gap-2 text-sm font-medium px-4 min-h-11 rounded-full bg-indigo-600 text-white hover:bg-indigo-700 active:scale-[0.98] transition shadow-sm"
+        className="flex w-full items-center justify-center gap-2 text-sm font-bold px-5 min-h-12 rounded-full bg-primary text-white hover:bg-indigo-700 active:scale-[0.98] transition shadow-lift"
       >
         {action.cta || `Start ${label}`} <ArrowRight className="w-4 h-4" />
       </button>

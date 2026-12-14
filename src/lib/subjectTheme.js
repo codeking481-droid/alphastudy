@@ -1,6 +1,8 @@
 // Subject colours — static Tailwind class strings (never interpolated,
 // so Tailwind's scanner always sees them).
-// English = sky, Mathematics = violet, Physics = amber, Chemistry = emerald.
+// Calm muted subjects: English = sky, Mathematics = deep teal (indigo
+// scale remapped in tailwind.config), Physics = sand, Chemistry = sage,
+// Biology = aqua-green, Economics = clay.
 
 const THEMES = {
   english: {
@@ -19,17 +21,17 @@ const THEMES = {
   },
   mathematics: {
     key: "mathematics",
-    dot: "bg-violet-500",
-    bar: "bg-violet-500",
-    text: "text-violet-700",
-    soft: "bg-violet-50",
-    border: "border-violet-300",
-    hoverBorder: "hover:border-violet-300",
-    icon: "bg-violet-100 text-violet-700",
-    accentBorder: "border-l-violet-500",
-    chipActive: "bg-violet-600 text-white border-violet-600",
-    selected: "border-violet-500 bg-violet-50",
-    ring: "ring-violet-500",
+    dot: "bg-indigo-500",
+    bar: "bg-indigo-500",
+    text: "text-indigo-700",
+    soft: "bg-indigo-50",
+    border: "border-indigo-300",
+    hoverBorder: "hover:border-indigo-300",
+    icon: "bg-indigo-100 text-indigo-700",
+    accentBorder: "border-l-indigo-500",
+    chipActive: "bg-indigo-600 text-white border-indigo-600",
+    selected: "border-indigo-500 bg-indigo-50",
+    ring: "ring-indigo-500",
   },
   physics: {
     key: "physics",

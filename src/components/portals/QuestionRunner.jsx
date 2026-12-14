@@ -773,7 +773,7 @@ export default function QuestionRunner({ config, onComplete }) {
                 whileTap={{ scale: 0.98 }}
                 onClick={() => choose(i)}
                 disabled={showReasoningInput || hasReasoning || submitting}
-                className={`w-full min-h-11 text-left px-4 py-3 rounded-xl border text-sm transition break-words ${
+                className={`w-full min-h-12 text-left px-4 py-3.5 rounded-2xl border text-[15px] leading-relaxed transition break-words shadow-soft ${
                   tutorEnabled && checkStateByIdx[idx] === "wrong" && answers[idx] === i ? "fun-shake " : ""
                 }${
                   tutorEnabled && checkStateByIdx[idx] && i === q.correct_index && checkStateByIdx[idx] !== "wrong"
@@ -781,7 +781,7 @@ export default function QuestionRunner({ config, onComplete }) {
                     : tutorEnabled && checkStateByIdx[idx] === "wrong" && answers[idx] === i
                       ? "border-rose-500 bg-rose-50"
                       : answers[idx] === i
-                        ? "border-indigo-500 bg-indigo-50"
+                        ? "border-indigo-500 bg-indigo-50 ring-1 ring-indigo-200"
                         : "hover:border-indigo-300 bg-card"
                 } ${showReasoningInput || hasReasoning ? "opacity-70 cursor-not-allowed" : ""}`}
               >

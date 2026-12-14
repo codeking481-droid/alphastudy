@@ -33,8 +33,9 @@ export default function StudyHud({ records, dueCount = 0 }) {
   const journeyPct = Math.round(road.journeyProgress * 100);
 
   return (
-    <div className="shrink-0 border-b bg-background/80 backdrop-blur">
-      <div className="max-w-3xl mx-auto px-3 sm:px-4 py-2">
+    <div className="shrink-0">
+      <div className="max-w-3xl mx-auto px-3 sm:px-4 pt-3">
+        <div className="rounded-3xl border border-border bg-card shadow-soft px-4 py-3">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
           <span
             className="inline-flex items-center gap-1.5 rounded-full bg-indigo-600 text-white text-xs font-semibold px-2.5 py-1 shrink-0"
@@ -60,7 +61,7 @@ export default function StudyHud({ records, dueCount = 0 }) {
             </div>
             <span className="text-[11px] text-muted-foreground whitespace-nowrap">
               {summary.xp} XP
-              {level.isMax ? " · top level 🏆" : ` · ${level.xpForNextLevel} to Lv ${level.level + 1}`}
+              {level.isMax ? " · top level" : ` · ${level.xpForNextLevel} to Lv ${level.level + 1}`}
             </span>
           </div>
 
@@ -69,7 +70,7 @@ export default function StudyHud({ records, dueCount = 0 }) {
               className="inline-flex items-center gap-1 rounded-full bg-orange-50 border border-orange-200 text-orange-700 text-xs font-semibold px-2.5 py-1"
               title={`${streak.streak} consecutive strong (≥80%) sessions${streak.concept ? ` on ${streak.concept}` : ""}`}
             >
-              🔥 {streak.streak} strong sessions
+              {streak.streak} strong sessions in a row
               {streak.concept && <span className="hidden md:inline font-medium">· {streak.concept}</span>}
             </span>
           )}
@@ -78,13 +79,13 @@ export default function StudyHud({ records, dueCount = 0 }) {
               className="inline-flex items-center gap-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-semibold px-2.5 py-1"
               title={counts.proficient ? `Plus ${counts.proficient} proficient` : undefined}
             >
-              🏆 {counts.mastered} mastered
+              {counts.mastered} mastered
               {counts.proficient > 0 && <span className="font-medium">· {counts.proficient} proficient</span>}
             </span>
           )}
           {dueCount > 0 && (
             <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 border border-amber-200 text-amber-700 text-xs font-semibold px-2.5 py-1">
-              ⏰ {dueCount} due for review
+              {dueCount} due for review
             </span>
           )}
           {!summary.hasStarted && (
@@ -101,7 +102,7 @@ export default function StudyHud({ records, dueCount = 0 }) {
               Lv {road.currentRank.level} {road.currentRank.title}
               {road.nextRank
                 ? <> → Lv {road.nextRank.level} {road.nextRank.title}</>
-                : <> · top rank 🏆</>}
+                : <> · top rank</>}
             </span>
             <span className="text-muted-foreground">{road.readinessLine}</span>
           </div>
@@ -114,7 +115,7 @@ export default function StudyHud({ records, dueCount = 0 }) {
             aria-label={`Road to 398: level ${road.currentRank.level} ${road.currentRank.title}, ${journeyPct}% of the XP journey to 398 Contender`}
           >
             <div
-              className="h-full rounded-full bg-gradient-to-r from-indigo-500 via-violet-500 to-amber-400 transition-[width] duration-700 ease-out motion-reduce:transition-none"
+              className="h-full rounded-full bg-gradient-to-r from-indigo-500 via-teal-500 to-amber-400 transition-[width] duration-700 ease-out motion-reduce:transition-none"
               style={{ width: `${journeyPct}%` }}
             />
             {road.ranks.slice(1, -1).map((rank) => (
@@ -158,6 +159,7 @@ export default function StudyHud({ records, dueCount = 0 }) {
             })}
           </div>
         )}
+        </div>
       </div>
     </div>
   );

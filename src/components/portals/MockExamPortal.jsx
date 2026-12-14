@@ -522,19 +522,19 @@ export default function MockExamPortal({ config, onComplete }) {
         <span className="text-xs font-medium bg-muted rounded-full px-3 py-1">
           {progressNow.answered}/{progressNow.total} answered · {progressNow.flagged} flagged
         </span>
-        <span className={`inline-flex items-center gap-1 font-mono text-base font-bold ${timeLeft < 300 ? "text-red-500" : ""}`}>
+        <span className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-2 font-mono text-base font-bold ${timeLeft < 300 ? "bg-rose-50 text-rose-700 border border-rose-200" : "bg-indigo-50 text-indigo-800 border border-indigo-100"}`} aria-label="Time remaining">
           <Clock className="w-4 h-4" /> {formatClock(timeLeft)}
         </span>
         <div className="flex gap-2">
           <button
             onClick={() => setShowCalculator((v) => !v)}
-            className="inline-flex items-center gap-1 h-10 px-3 rounded-lg border bg-card text-xs font-medium hover:border-indigo-300 transition"
+            className="inline-flex items-center gap-1 min-h-11 px-3.5 rounded-full border border-border bg-card text-xs font-semibold hover:border-indigo-300 transition"
           >
             <Calculator className="w-4 h-4" /> Calculator
           </button>
           <button
             onClick={() => setConfirmingSubmit(true)}
-            className="h-10 px-3 rounded-lg bg-rose-600 text-white text-xs font-semibold hover:bg-rose-500 transition"
+            className="min-h-11 px-4 rounded-full bg-primary text-white text-sm font-bold shadow-lift hover:bg-indigo-700 active:scale-[0.98] transition"
           >
             Submit exam
           </button>
@@ -664,7 +664,7 @@ export default function MockExamPortal({ config, onComplete }) {
 
       {confirmingSubmit && (
         <div className="fixed inset-0 z-30 bg-black/50 flex items-center justify-center p-4">
-          <div className="bg-card rounded-2xl p-6 max-w-sm w-full">
+          <div className="bg-card rounded-3xl shadow-lift p-6 max-w-sm w-full">
             <h3 className="font-semibold text-lg mb-2">Submit exam?</h3>
             <p className="text-sm text-muted-foreground mb-5">
               {progressNow.answered} of {progressNow.total} answered · {progressNow.unanswered} unanswered ·{" "}
@@ -674,13 +674,13 @@ export default function MockExamPortal({ config, onComplete }) {
             <div className="flex gap-2">
               <button
                 onClick={() => setConfirmingSubmit(false)}
-                className="flex-1 h-10 rounded-xl border bg-card font-medium hover:border-indigo-300 transition"
+                className="flex-1 min-h-12 rounded-full border border-border bg-card font-semibold hover:border-indigo-300 transition"
               >
                 Keep working
               </button>
               <button
                 onClick={() => { setConfirmingSubmit(false); finish(false); }}
-                className="flex-1 h-10 rounded-xl bg-rose-600 text-white font-semibold hover:bg-rose-500 transition"
+                className="flex-1 min-h-12 rounded-full bg-primary text-white font-bold shadow-lift hover:bg-indigo-700 active:scale-[0.98] transition"
               >
                 Submit now
               </button>

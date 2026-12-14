@@ -18,7 +18,7 @@ export default function ChatMessage({ message, onAction, onSaveNote, noteSaved =
       <div
         className={cn(
           "w-8 h-8 rounded-full flex-shrink-0 flex items-center justify-center text-white text-xs font-bold",
-          isUser ? "bg-slate-700" : "bg-gradient-to-br from-indigo-500 to-violet-600"
+          isUser ? "bg-slate-700" : "bg-gradient-to-br from-indigo-500 to-teal-600"
         )}
       >
         {isUser ? "You" : <Sparkles className="w-4 h-4" />}
@@ -26,8 +26,8 @@ export default function ChatMessage({ message, onAction, onSaveNote, noteSaved =
       <div className={cn("max-w-[85%] space-y-2", isUser && "items-end flex flex-col")}>
         <div
           className={cn(
-            "rounded-2xl px-4 py-3",
-            isUser ? "bg-primary text-primary-foreground rounded-tr-sm" : "bg-muted rounded-tl-sm"
+            "rounded-3xl px-4 py-3 shadow-soft",
+            isUser ? "bg-primary text-primary-foreground rounded-tr-md" : "bg-card border border-border rounded-tl-md"
           )}
         >
           <Markdown content={message.content} />
@@ -61,7 +61,7 @@ export default function ChatMessage({ message, onAction, onSaveNote, noteSaved =
                 : "bg-amber-100 text-amber-800 hover:bg-amber-200"
             }`}
           >
-            {noteSaved ? "✓ Saved to My Notes" : "📌 Save as note"}
+            {noteSaved ? "✓ Saved to My Notes" : "Save as note"}
           </button>
         )}
       </div>
