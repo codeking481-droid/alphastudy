@@ -9,6 +9,7 @@ import {
   timestamp,
   jsonb,
   pgEnum,
+  uniqueIndex,
 } from 'drizzle-orm/pg-core';
 
 // ============================================================================
@@ -200,8 +201,14 @@ export const questions = pgTable('questions', {
   difficulty: questionDifficultyEnum('difficulty').notNull().default('intermediate'),
   provenance: questionProvenanceEnum('provenance').notNull().default('authored_practice'),
   sourceLabel: varchar('source_label', { length: 500 }),
+  // External source id for dedup, e.g. 'aloc:<id>' for Station v1 imports.
+  // Null for authored/seed questions. Unique where present (partial index
+  // in automigrate/migrations; declared here for drizzle-kit parity).
+  externalId: varchar('external_id', { length: 255 }),
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
-});
+}, (table) => [
+  uniqueIndex('questions_external_id_unique').on(table.externalId),
+]);
 
 export const portalSessions = pgTable('portal_sessions', {
   id: uuid('id').defaultRandom().primaryKey(),

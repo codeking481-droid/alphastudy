@@ -1,25 +1,31 @@
 // ============================================================================
-// ALOC bulk bank sync: pagination-aware subject/year/search sweeps.
+// ALOC Station v1 bulk bank sync: cursor-paginated subject/year sweeps.
 //
-// The single-call sync (POST /api/aloc/sync) imports at most one page. This
-// module sweeps combinations of subject × year × search term, paging through
-// each until a short/empty page (or the page cap), validating every row with
-// the defensive normalizer (answer-field agreement, concept tagging, worked
-// explanation preserved when ALOC provides one), deduping across the whole
-// sweep and against keys already in the DB, and inserting what survives.
+// Station v1 facts (dev.aloc.com.ng/api/docs, verified 2026-12-14):
+//   - Cursor pagination: pagination.nextCursor / pagination.hasMore,
+//     pass ?cursor= for the next page. limit default 10, MAX 15.
+//   - 1 credit per request (L1); response meta.creditsUsed /
+//     meta.creditsRemaining. Free tier 1000 credits/mo, 30 requests/min.
 //
-// Everything external is injected (fetchPage, insert, existingKeys), so the
-// sweep logic is fixture/mock tested only — no live ALOC key is needed or
-// used in tests, and nothing here fabricates past questions.
+// Credit guard: the sync tracks meta credits, hard-stops before the
+// reserve (default 100 credits left untouched) or the request budget is
+// spent, paces requests (default caller-set, CLI uses 2.5s), and backs
+// off on 429 before giving up. Targets stop sweeps early — we import a
+// balanced bank, we do not hoard credits.
+//
+// Everything external is injected (fetchPage, insert, existingKeys,
+// existingExternalIds, sleep), so sweep logic is fixture/mock tested only.
 // ============================================================================
 
 import {
   normalizeAlocQuestions,
   questionDedupKey,
+  appSubjectName,
   type NormalizedQuestion,
 } from './aloc.js';
 
 export interface AlocSweep {
+  /** App subject name ('Use of English'); slug mapping happens at fetch. */
   subject?: string;
   examType?: string;
   year?: string | number;
@@ -29,7 +35,8 @@ export interface AlocSweep {
 
 export interface AlocPageParams extends AlocSweep {
   limit: number;
-  page: number;
+  /** Opaque cursor from the previous page; undefined for the first page. */
+  cursor?: string;
 }
 
 /** Returns the raw ALOC payload (any shape) for one page. */
@@ -42,19 +49,31 @@ export interface SweepStats extends AlocSweep {
   imported: number;
   skippedInvalid: number;
   skippedDuplicates: number;
+  skippedImage: number;
+  skippedPassage: number;
+  skippedSynthetic: number;
+  conceptMapped: number;
+  subjectPool: number;
   withExplanation: number;
   error?: string;
 }
 
 export interface BulkSyncResult {
   sweeps: SweepStats[];
-  totals: Omit<SweepStats, keyof AlocSweep | 'error'>;
+  totals: Omit<SweepStats, keyof AlocSweep | 'error'> & {
+    requests: number;
+    creditsUsed: number;
+    creditsRemaining: number | null;
+  };
+  /** Why the sync stopped early, when it did (credit guard / budget / 429). */
+  stopReason?: string;
 }
 
 export const BULK_SYNC_CAPS = {
-  maxSweeps: 60,
-  maxPageSize: 100,
-  maxPagesPerSweep: 20,
+  maxSweeps: 80,
+  /** Station v1 hard max per request. */
+  maxPageSize: 15,
+  maxPagesPerSweep: 40,
 } as const;
 
 /** Cartesian subject × year × search sweep plan, capped for safety. */
@@ -84,18 +103,38 @@ export function planSweeps(input: {
   return sweeps;
 }
 
-/** Extract the row list + optional total-pages hint from any ALOC payload. */
-export function extractAlocPage(payload: unknown): { rows: unknown[]; totalPages?: number } {
-  if (Array.isArray(payload)) return { rows: payload };
+export interface AlocPage {
+  rows: unknown[];
+  nextCursor?: string;
+  hasMore: boolean;
+  creditsUsed?: number;
+  creditsRemaining?: number;
+}
+
+/** Extract rows + cursor + credit meta from a Station v1 payload. */
+export function extractAlocPage(payload: unknown): AlocPage {
+  if (Array.isArray(payload)) return { rows: payload, hasMore: false };
   const p = payload as any;
   const rows = p?.data || p?.questions || p?.results || [];
-  const totalPages =
-    p?.pagination?.totalPages ?? p?.meta?.totalPages ?? p?.totalPages ?? p?.last_page;
+  const pagination = p?.pagination || {};
+  const meta = p?.meta || {};
+  const nextCursor =
+    pagination.nextCursor ?? pagination.next_cursor ?? p?.nextCursor ?? undefined;
+  const hasMore =
+    pagination.hasMore ?? pagination.has_more ??
+    (nextCursor ? true : false);
+  const creditsUsed = Number(meta.creditsUsed ?? meta.credits_used);
+  const creditsRemaining = Number(meta.creditsRemaining ?? meta.credits_remaining);
   return {
     rows: Array.isArray(rows) ? rows : [],
-    ...(Number.isInteger(totalPages) && totalPages > 0 ? { totalPages } : {}),
+    ...(typeof nextCursor === 'string' && nextCursor ? { nextCursor } : {}),
+    hasMore: Boolean(hasMore),
+    ...(Number.isFinite(creditsUsed) ? { creditsUsed } : {}),
+    ...(Number.isFinite(creditsRemaining) ? { creditsRemaining } : {}),
   };
 }
+
+const defaultSleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
 export async function runBulkSync(opts: {
   sweeps: AlocSweep[];
@@ -103,22 +142,56 @@ export async function runBulkSync(opts: {
   insert: AlocInsert;
   /** Dedup keys already stored (questionDedupKey). Mutated as rows import. */
   existingKeys?: Set<string>;
+  /** ALOC external ids already stored. Mutated as rows import. */
+  existingExternalIds?: Set<string>;
   pageSize?: number;
   maxPagesPerSweep?: number;
   dryRun?: boolean;
+  /** Hard cap on upstream requests (= credits at 1/request). */
+  maxRequests?: number;
+  /** Stop when meta.creditsRemaining would drop to/below this reserve. */
+  creditReserve?: number;
+  /** Stop importing a subject once this many rows imported for it. */
+  targetPerSubject?: number;
+  /** Milliseconds to wait between requests (30/min limit => >=2000). */
+  paceMs?: number;
+  sleep?: (ms: number) => Promise<void>;
+  /** Imported counts already in the bank per app subject (target offset). */
+  alreadyImportedPerSubject?: Record<string, number>;
 }): Promise<BulkSyncResult> {
   const pageSize = Math.min(
-    Math.max(1, Math.floor(opts.pageSize || 50)),
+    Math.max(1, Math.floor(opts.pageSize || 15)),
     BULK_SYNC_CAPS.maxPageSize,
   );
   const maxPages = Math.min(
     Math.max(1, Math.floor(opts.maxPagesPerSweep || 10)),
     BULK_SYNC_CAPS.maxPagesPerSweep,
   );
+  const maxRequests = opts.maxRequests ?? Number.POSITIVE_INFINITY;
+  const creditReserve = opts.creditReserve ?? 100;
+  const paceMs = opts.paceMs ?? 0;
+  const sleep = opts.sleep || defaultSleep;
   const seenKeys = opts.existingKeys || new Set<string>();
+  const seenIds = opts.existingExternalIds || new Set<string>();
+  const importedPerSubject: Record<string, number> = {
+    ...(opts.alreadyImportedPerSubject || {}),
+  };
   const sweepStats: SweepStats[] = [];
 
+  let requests = 0;
+  let creditsUsedTotal = 0;
+  let creditsRemaining: number | null = null;
+  let stopReason: string | undefined;
+  let firstRequest = true;
+
+  const subjectTargetReached = (sweep: AlocSweep): boolean => {
+    if (!opts.targetPerSubject || !sweep.subject) return false;
+    const app = appSubjectName(sweep.subject) || sweep.subject;
+    return (importedPerSubject[app] || 0) >= opts.targetPerSubject;
+  };
+
   for (const sweep of opts.sweeps.slice(0, BULK_SYNC_CAPS.maxSweeps)) {
+    if (stopReason) break;
     const stats: SweepStats = {
       ...sweep,
       pages: 0,
@@ -126,50 +199,115 @@ export async function runBulkSync(opts: {
       imported: 0,
       skippedInvalid: 0,
       skippedDuplicates: 0,
+      skippedImage: 0,
+      skippedPassage: 0,
+      skippedSynthetic: 0,
+      conceptMapped: 0,
+      subjectPool: 0,
       withExplanation: 0,
     };
+    sweepStats.push(stats);
+    if (subjectTargetReached(sweep)) continue;
+
     try {
+      let cursor: string | undefined;
       for (let page = 1; page <= maxPages; page++) {
-        const payload = await opts.fetchPage({ ...sweep, limit: pageSize, page });
-        const { rows, totalPages } = extractAlocPage(payload);
-        stats.pages++;
-        stats.fetched += rows.length;
-        if (!rows.length) break;
+        if (requests >= maxRequests) {
+          stopReason = `request budget reached (${maxRequests})`;
+          break;
+        }
+        if (creditsRemaining !== null && creditsRemaining <= creditReserve) {
+          stopReason = `credit reserve reached (${creditsRemaining} remaining, reserve ${creditReserve})`;
+          break;
+        }
+        if (subjectTargetReached(sweep)) break;
 
-        const { questions, skippedInvalid, skippedDuplicates } = normalizeAlocQuestions(
-          rows,
-          sweep,
-          seenKeys,
-        );
-        stats.skippedInvalid += skippedInvalid;
-        stats.skippedDuplicates += skippedDuplicates;
-
-        for (const q of questions) {
-          // Reserve the key even in dry-run / on insert failure so later
-          // pages and sweeps dedup against it within this run.
-          seenKeys.add(questionDedupKey(q.questionText, q.subject));
-          if (q.explanation) stats.withExplanation++;
-          if (opts.dryRun) {
-            stats.imported++;
-          } else if (await opts.insert(q)) {
-            stats.imported++;
+        // Pace + 429 backoff (max 2 retries, then stop the whole sync:
+        // hammering a rate-limited key helps nobody).
+        let payload: unknown;
+        let attempt = 0;
+        for (;;) {
+          if (!firstRequest && paceMs > 0) await sleep(paceMs);
+          firstRequest = false;
+          try {
+            requests++;
+            payload = await opts.fetchPage({ ...sweep, limit: pageSize, cursor });
+            break;
+          } catch (error: any) {
+            const rateLimited = /429|rate limit/i.test(error?.message || '');
+            if (rateLimited && attempt < 2) {
+              attempt++;
+              await sleep(Math.max(paceMs, 5000) * attempt);
+              continue;
+            }
+            if (rateLimited) {
+              stopReason = 'rate limited repeatedly (429); stopped to protect the key';
+            }
+            throw error;
           }
         }
 
-        if (totalPages && page >= totalPages) break;
-        if (rows.length < pageSize) break; // short page = last page
+        const extracted = extractAlocPage(payload);
+        stats.pages++;
+        stats.fetched += extracted.rows.length;
+        if (extracted.creditsUsed !== undefined) creditsUsedTotal += extracted.creditsUsed;
+        else creditsUsedTotal += 1; // L1: 1 credit per request
+        if (extracted.creditsRemaining !== undefined) {
+          creditsRemaining = extracted.creditsRemaining;
+        }
+        if (!extracted.rows.length) break;
+
+        const batch = normalizeAlocQuestions(
+          extracted.rows,
+          sweep,
+          seenKeys,
+          seenIds,
+        );
+        stats.skippedInvalid += batch.skippedInvalid;
+        stats.skippedDuplicates += batch.skippedDuplicates;
+        stats.skippedImage += batch.skippedImage;
+        stats.skippedPassage += batch.skippedPassage;
+        stats.skippedSynthetic += batch.skippedSynthetic;
+
+        for (const q of batch.questions) {
+          seenKeys.add(questionDedupKey(q.questionText, q.subject));
+          if (q.externalId) seenIds.add(q.externalId);
+          if (q.explanation) stats.withExplanation++;
+          let ok = false;
+          if (opts.dryRun) ok = true;
+          else ok = await opts.insert(q);
+          if (ok) {
+            stats.imported++;
+            if (q.conceptMapped) stats.conceptMapped++;
+            else stats.subjectPool++;
+            importedPerSubject[q.subject] = (importedPerSubject[q.subject] || 0) + 1;
+          } else {
+            stats.skippedDuplicates++; // e.g. unique external_id conflict
+          }
+        }
+
+        if (!extracted.hasMore || !extracted.nextCursor) break;
+        if (extracted.nextCursor === cursor) break; // cursor not advancing
+        cursor = extracted.nextCursor;
+        if (creditsRemaining !== null && creditsRemaining <= creditReserve) {
+          stopReason = `credit reserve reached (${creditsRemaining} remaining, reserve ${creditReserve})`;
+          break;
+        }
       }
     } catch (error: any) {
       // One failing sweep (e.g. a year ALOC has no data for) must not abort
-      // the rest of the bank build; record and continue.
+      // the rest of the bank build; record and continue. Rate-limit stop
+      // is the exception: stopReason halts later sweeps.
       stats.error = error?.message || String(error);
     }
-    sweepStats.push(stats);
   }
 
   const totals = {
     pages: 0, fetched: 0, imported: 0,
-    skippedInvalid: 0, skippedDuplicates: 0, withExplanation: 0,
+    skippedInvalid: 0, skippedDuplicates: 0, skippedImage: 0,
+    skippedPassage: 0, skippedSynthetic: 0,
+    conceptMapped: 0, subjectPool: 0, withExplanation: 0,
+    requests, creditsUsed: creditsUsedTotal, creditsRemaining,
   };
   for (const s of sweepStats) {
     totals.pages += s.pages;
@@ -177,7 +315,12 @@ export async function runBulkSync(opts: {
     totals.imported += s.imported;
     totals.skippedInvalid += s.skippedInvalid;
     totals.skippedDuplicates += s.skippedDuplicates;
+    totals.skippedImage += s.skippedImage;
+    totals.skippedPassage += s.skippedPassage;
+    totals.skippedSynthetic += s.skippedSynthetic;
+    totals.conceptMapped += s.conceptMapped;
+    totals.subjectPool += s.subjectPool;
     totals.withExplanation += s.withExplanation;
   }
-  return { sweeps: sweepStats, totals };
+  return { sweeps: sweepStats, totals, ...(stopReason ? { stopReason } : {}) };
 }
