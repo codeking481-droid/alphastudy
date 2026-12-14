@@ -477,7 +477,10 @@ export async function fetchQuestions({
   // 1) ALOC real past questions first (ALOC_API_KEY on server).
   //    Request the full count (plus headroom for dedup/seen filtering) —
   //    the old min(count, 20) cap made a 40-question exam impossible.
-  if (pool.length < requested) {
+  //    WAEC is excluded: ALOC WAEC coverage is unverified, credits are
+  //    scarce, and WAEC v1 makes no past-question claim — WAEC practice
+  //    serves local DB + original seed questions instead.
+  if (pool.length < requested && exam !== 'WAEC') {
     try {
       const params = new URLSearchParams();
       if (subject) params.set('subject', subject);
