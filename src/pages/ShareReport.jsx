@@ -20,7 +20,7 @@ export default function ShareReport() {
   if (!summary) {
     return (
       <main className="min-h-screen bg-background text-foreground px-4 py-10">
-        <div className="max-w-md mx-auto rounded-2xl border bg-card p-5 text-center">
+        <div className="max-w-md mx-auto rounded-3xl border border-border bg-card shadow-soft p-5 text-center">
           <TriangleAlert className="w-8 h-8 mx-auto text-amber-500" aria-hidden="true" />
           <h1 className="text-lg font-semibold mt-2">This progress link isn't complete</h1>
           <p className="text-sm text-muted-foreground mt-1">
@@ -39,7 +39,7 @@ export default function ShareReport() {
   return (
     <main className="min-h-screen bg-background text-foreground px-4 py-6 sm:py-10">
       <div className="max-w-md mx-auto space-y-3">
-        <header className="rounded-2xl border bg-card p-5">
+        <header className="rounded-3xl border border-border bg-card shadow-soft p-5">
           <p className="text-[11px] font-semibold uppercase tracking-wide text-indigo-600">Alpha Study · JAMB progress</p>
           <h1 className="text-xl font-bold mt-1">{who} progress snapshot</h1>
           {summary.generatedAt && (
@@ -67,7 +67,7 @@ export default function ShareReport() {
           </div>
         </header>
 
-        <section aria-label="Subject progress" className="rounded-2xl border bg-card p-5">
+        <section aria-label="Subject progress" className="rounded-3xl border border-border bg-card shadow-soft p-5">
           <h2 className="text-sm font-semibold">Subjects</h2>
           <ul className="mt-3 space-y-3">
             {summary.subjects.map((s) => (
@@ -103,7 +103,7 @@ export default function ShareReport() {
           )}
         </section>
 
-        <section aria-label="Focus area" className="rounded-2xl border bg-card p-5">
+        <section aria-label="Focus area" className="rounded-3xl border border-border bg-card shadow-soft p-5">
           <h2 className="inline-flex items-center gap-1.5 text-sm font-semibold">
             <Target className="w-4 h-4 text-indigo-600" aria-hidden="true" /> Focus now
           </h2>

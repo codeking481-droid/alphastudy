@@ -98,7 +98,7 @@ export default function Notes() {
           </div>
         )}
         {notes.map((n) => (
-          <div key={n.id} className="rounded-xl border p-4 bg-card">
+          <div key={n.id} className="rounded-3xl border border-border p-4 bg-card shadow-soft">
             <div className="flex items-start justify-between gap-2">
               <div className="font-semibold">{n.title}</div>
               <Button variant="ghost" size="icon" onClick={() => del(n.id)}>

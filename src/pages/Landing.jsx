@@ -30,48 +30,48 @@ const STEPS = [
 
 export default function Landing() {
   return (
-    <div className="min-h-screen bg-slate-950 text-white">
+    <div className="min-h-screen bg-background text-foreground">
       <header className="mx-auto flex max-w-5xl items-center justify-between px-4 py-5">
-        <div className="text-lg font-extrabold tracking-tight">α Alpha Study</div>
+        <div className="flex items-center gap-2 text-lg font-extrabold tracking-tight"><span className="flex h-9 w-9 items-center justify-center rounded-xl bg-primary text-white">α</span> Alpha Study</div>
         <nav className="flex items-center gap-2 text-sm">
-          <a className="hidden rounded-full px-3 py-2 text-slate-300 hover:text-white sm:block" href="/jamb-past-questions.html">Past questions</a>
-          <a className="hidden rounded-full px-3 py-2 text-slate-300 hover:text-white sm:block" href="/how-to-score-300-in-jamb.html">Score 300+</a>
-          <Link className="rounded-full px-3 py-2 font-semibold text-slate-200 hover:text-white" to="/login">Log in</Link>
-          <Link className="rounded-full bg-indigo-600 px-4 py-2 font-bold hover:bg-indigo-500" to="/register">Start free</Link>
+          <a className="hidden rounded-full px-3 py-2 text-muted-foreground hover:text-foreground sm:block" href="/jamb-past-questions.html">Past questions</a>
+          <a className="hidden rounded-full px-3 py-2 text-muted-foreground hover:text-foreground sm:block" href="/how-to-score-300-in-jamb.html">Score 300+</a>
+          <Link className="rounded-full px-3 py-2 font-semibold text-foreground hover:text-primary" to="/login">Log in</Link>
+          <Link className="rounded-full bg-primary px-4 py-2.5 font-bold text-white shadow-soft hover:bg-indigo-700" to="/register">Start free</Link>
         </nav>
       </header>
 
       <main className="mx-auto max-w-5xl px-4">
         <section className="py-10 text-center sm:py-16">
-          <motion.p initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="mx-auto inline-flex items-center gap-2 rounded-full bg-indigo-500/15 px-4 py-1.5 text-sm font-semibold text-indigo-300">
+          <motion.p initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="mx-auto inline-flex items-center gap-2 rounded-full bg-indigo-50 border border-indigo-100 px-4 py-1.5 text-sm font-semibold text-indigo-700">
             <Trophy className="h-4 w-4" /> Free JAMB & WAEC preparation · No payment
           </motion.p>
           <motion.h1 initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.05 }} className="mx-auto mt-5 max-w-3xl text-4xl font-extrabold leading-tight sm:text-5xl">
             School may have written you off.
-            <span className="bg-gradient-to-r from-indigo-400 to-fuchsia-400 bg-clip-text text-transparent"> Alpha Study won't.</span>
+            <span className="text-primary"> Alpha Study won't.</span>
           </motion.h1>
-          <p className="mx-auto mt-5 max-w-2xl text-base text-slate-300 sm:text-lg">
+          <p className="mx-auto mt-5 max-w-2xl text-base text-muted-foreground sm:text-lg">
             A complete JAMB + WAEC system that takes you from wherever you are — even zero — to brilliant:
             real past questions, an AI tutor, flashcards, a mistake notebook, speed drills and full
             CBT mocks scored /400, with a daily plan counting down to your exam.
           </p>
           <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
-            <Link to="/register" className="rounded-full bg-indigo-600 px-7 py-3.5 text-base font-bold shadow-lg shadow-indigo-600/30 hover:bg-indigo-500">
+            <Link to="/register" className="rounded-full bg-primary px-7 py-3.5 text-base font-bold text-white shadow-lift hover:bg-indigo-700 active:scale-[0.98] transition">
               Start free — find my level
             </Link>
-            <a href="/jamb-cbt-practice.html" className="rounded-full border border-slate-700 px-7 py-3.5 font-semibold text-slate-200 hover:border-slate-500">
+            <a href="/jamb-cbt-practice.html" className="rounded-full border border-border bg-card px-7 py-3.5 font-semibold text-foreground shadow-soft hover:border-indigo-300">
               See the CBT mock
             </a>
           </div>
-          <p className="mt-4 flex items-center justify-center gap-2 text-sm text-slate-400">
-            <ShieldCheck className="h-4 w-4 text-emerald-400" />
+          <p className="mt-4 flex items-center justify-center gap-2 text-sm text-muted-foreground">
+            <ShieldCheck className="h-4 w-4 text-emerald-600" />
             Honest scores always. We will never promise you a score — we give you the system to earn it.
           </p>
           <div className="mx-auto mt-10 grid max-w-3xl grid-cols-2 gap-3 text-center sm:grid-cols-4">
             {[["920+", "questions in the bank"], ["474", "WAEC journey topics"], ["180 Qs", "full JAMB mock, 120 min"], ["/400", "scored like real JAMB"]].map(([n, l]) => (
-              <div key={l} className="rounded-2xl bg-slate-900 px-3 py-4">
-                <div className="text-2xl font-extrabold text-indigo-300">{n}</div>
-                <div className="mt-1 text-xs text-slate-400">{l}</div>
+              <div key={l} className="rounded-2xl bg-card border border-border shadow-soft px-3 py-4">
+                <div className="text-2xl font-extrabold text-primary">{n}</div>
+                <div className="mt-1 text-xs text-muted-foreground">{l}</div>
               </div>
             ))}
           </div>
@@ -81,10 +81,10 @@ export default function Landing() {
           <h2 className="text-center text-2xl font-extrabold sm:text-3xl">Everything the best apps do. One free system.</h2>
           <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {FEATURES.map(({ icon: Icon, title, text }) => (
-              <article key={title} className="rounded-2xl bg-slate-900 p-5">
-                <Icon className="h-6 w-6 text-indigo-400" />
+              <article key={title} className="rounded-2xl bg-card border border-border shadow-soft p-5">
+                <Icon className="h-6 w-6 text-primary" />
                 <h3 className="mt-3 font-bold">{title}</h3>
-                <p className="mt-1.5 text-sm leading-relaxed text-slate-400">{text}</p>
+                <p className="mt-1.5 text-sm leading-relaxed text-muted-foreground">{text}</p>
               </article>
             ))}
           </div>
@@ -92,20 +92,20 @@ export default function Landing() {
 
         <section className="py-10">
           <h2 className="flex items-center justify-center gap-2 text-center text-2xl font-extrabold sm:text-3xl">
-            <Target className="h-7 w-7 text-fuchsia-400" /> From zero to brilliant, step by step
+            <Target className="h-7 w-7 text-primary" /> From zero to brilliant, step by step
           </h2>
           <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             {STEPS.map(([t, text]) => (
-              <div key={t} className="rounded-2xl border border-slate-800 p-5">
-                <h3 className="font-bold text-indigo-300">{t}</h3>
-                <p className="mt-1.5 text-sm leading-relaxed text-slate-400">{text}</p>
+              <div key={t} className="rounded-2xl border border-border bg-card shadow-soft p-5">
+                <h3 className="font-bold text-primary">{t}</h3>
+                <p className="mt-1.5 text-sm leading-relaxed text-muted-foreground">{text}</p>
               </div>
             ))}
           </div>
-          <div className="mt-10 rounded-3xl bg-gradient-to-r from-indigo-700 to-fuchsia-700 p-8 text-center">
+          <div className="mt-10 rounded-3xl bg-gradient-to-br from-indigo-700 to-teal-600 p-8 text-center text-white shadow-lift">
             <h2 className="text-2xl font-extrabold">Your first win takes two minutes.</h2>
-            <p className="mx-auto mt-2 max-w-xl text-indigo-100">Create a free account, take the diagnostic teaser, and see your exact starting point and today's plan.</p>
-            <Link to="/register" className="mt-6 inline-block rounded-full bg-white px-7 py-3.5 font-bold text-indigo-700 hover:bg-indigo-50">
+            <p className="mx-auto mt-2 max-w-xl text-indigo-50">Create a free account, take the diagnostic teaser, and see your exact starting point and today's plan.</p>
+            <Link to="/register" className="mt-6 inline-block rounded-full bg-white px-7 py-3.5 font-bold text-indigo-700 shadow-soft hover:bg-indigo-50">
               Start free now
             </Link>
           </div>
@@ -113,25 +113,25 @@ export default function Landing() {
 
         <section className="pb-14">
           <h2 className="text-xl font-extrabold">Free JAMB & WAEC guides</h2>
-          <nav className="mt-3 flex flex-wrap gap-x-5 gap-y-2 text-sm text-indigo-300">
-            <a className="hover:text-indigo-200" href="/jamb-past-questions.html">JAMB past questions</a>
-            <a className="hover:text-indigo-200" href="/jamb-cbt-practice.html">JAMB CBT practice</a>
-            <a className="hover:text-indigo-200" href="/how-to-score-300-in-jamb.html">How to score 300+</a>
-            <a className="hover:text-indigo-200" href="/jamb-mathematics.html">Mathematics</a>
-            <a className="hover:text-indigo-200" href="/jamb-chemistry.html">Chemistry</a>
-            <a className="hover:text-indigo-200" href="/jamb-physics.html">Physics</a>
-            <a className="hover:text-indigo-200" href="/jamb-use-of-english.html">Use of English</a>
-            <a className="hover:text-indigo-200" href="/jamb-biology.html">Biology</a>
-            <a className="hover:text-indigo-200" href="/jamb-economics.html">Economics</a>
-            <a className="hover:text-indigo-200" href="/waec-syllabus.html">WAEC syllabus</a>
-            <a className="hover:text-indigo-200" href="/waec-cbt-practice.html">WAEC practice</a>
-            <a className="hover:text-indigo-200" href="/waec-biology.html">WAEC Biology</a>
-            <a className="hover:text-indigo-200" href="/waec-economics.html">WAEC Economics</a>
+          <nav className="mt-3 flex flex-wrap gap-x-5 gap-y-2 text-sm font-medium text-primary">
+            <a className="hover:underline" href="/jamb-past-questions.html">JAMB past questions</a>
+            <a className="hover:underline" href="/jamb-cbt-practice.html">JAMB CBT practice</a>
+            <a className="hover:underline" href="/how-to-score-300-in-jamb.html">How to score 300+</a>
+            <a className="hover:underline" href="/jamb-mathematics.html">Mathematics</a>
+            <a className="hover:underline" href="/jamb-chemistry.html">Chemistry</a>
+            <a className="hover:underline" href="/jamb-physics.html">Physics</a>
+            <a className="hover:underline" href="/jamb-use-of-english.html">Use of English</a>
+            <a className="hover:underline" href="/jamb-biology.html">Biology</a>
+            <a className="hover:underline" href="/jamb-economics.html">Economics</a>
+            <a className="hover:underline" href="/waec-syllabus.html">WAEC syllabus</a>
+            <a className="hover:underline" href="/waec-cbt-practice.html">WAEC practice</a>
+            <a className="hover:underline" href="/waec-biology.html">WAEC Biology</a>
+            <a className="hover:underline" href="/waec-economics.html">WAEC Economics</a>
           </nav>
         </section>
       </main>
 
-      <footer className="border-t border-slate-800 py-6 text-center text-sm text-slate-500">
+      <footer className="border-t border-border py-6 text-center text-sm text-muted-foreground">
         Alpha Study · Free JAMB (UTME) & WAEC preparation for Nigerian students · Mathematics · Chemistry · Physics · English · Biology · Economics
       </footer>
     </div>

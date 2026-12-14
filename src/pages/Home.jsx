@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef, useCallback } from "react";
 import { Link } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
-import { Sparkles, Volume2, VolumeX, Notebook, Menu, History, Trash2, Plus, Timer, Gauge, LogOut, Layers } from "lucide-react";
+import { Sparkles, Volume2, VolumeX, Notebook, History, Trash2, Plus, Timer, Gauge, LogOut, Layers, Home as HomeIcon, Compass, LayoutGrid, CalendarCheck2, NotebookPen, Map as MapIcon, Swords, Trophy, Share2, BookOpenText, ChevronLeft } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from "@/components/ui/sheet";
@@ -245,7 +245,7 @@ function mapAiAction(res, fallback = {}) {
 function AlphaThinking() {
   return (
     <div className="flex gap-3">
-      <div className="w-8 h-8 rounded-full bg-gradient-to-br from-indigo-500 to-violet-600 flex items-center justify-center">
+      <div className="w-8 h-8 rounded-full bg-gradient-to-br from-indigo-500 to-teal-600 flex items-center justify-center">
         <Sparkles className="w-4 h-4 text-white" />
       </div>
       <div className="bg-muted rounded-2xl rounded-tl-sm px-4 py-3 flex items-center gap-1">
@@ -464,6 +464,7 @@ export default function Home() {
     // launchKey keys the portal transition/remount per launch. It must
     // NOT be sessionId: that is swapped for the server id in the
     // background below, which would remount a live portal mid-session.
+    setToolbox(null); // portal takes the full screen; Home is the way back
     setActivePortal({ type: action.portal, config: action, sessionId, launchKey: sessionId });
     // Server enum has no mock_exam/speed_drill; store nearest value and
     // keep the real portal name inside config.
@@ -962,95 +963,87 @@ export default function Home() {
       const el = messageRefs.current[id];
       if (el) {
         el.scrollIntoView({ behavior: "smooth", block: "center" });
-        el.classList.add("ring-2", "ring-indigo-400", "rounded-2xl");
-        setTimeout(() => el.classList.remove("ring-2", "ring-indigo-400", "rounded-2xl"), 1600);
+        el.classList.add("ring-2", "ring-teal-400", "rounded-2xl");
+        setTimeout(() => el.classList.remove("ring-2", "ring-teal-400", "rounded-2xl"), 1600);
       }
     }, 250);
   };
 
+  // Calm IA: 5 destinations everywhere. Home = continue + chat,
+  // Journey/Practice open focused panels, Cards launches flashcards,
+  // More holds the tidy toolbox grid. Portals hide the nav (exam focus).
+  const navItems = [
+    { id: "home", label: "Home", Icon: HomeIcon },
+    { id: "journey", label: "Journey", Icon: Compass },
+    { id: "practice", label: "Practice", Icon: Gauge },
+    { id: "cards", label: "Cards", Icon: Layers },
+    { id: "more", label: "More", Icon: LayoutGrid },
+  ];
+  const toolboxTitles = {
+    journey: "Your journey", practice: "Practice", more: "Study tools",
+    plan: "Daily plan", mistakes: "Mistake notebook", map: "Mastery map",
+    challenge: "Challenge", league: "League", share: "Share your report",
+    reading: "Reading comfort",
+  };
+  const moreTiles = [
+    { id: "plan", label: "Daily plan", desc: "Today's steps to exam day.", Icon: CalendarCheck2 },
+    { id: "mistakes", label: "Mistakes", desc: "Beat every wrong answer.", Icon: NotebookPen },
+    { id: "map", label: "Mastery map", desc: "See strong and weak topics.", Icon: MapIcon },
+    { id: "challenge", label: "Challenge", desc: "Race a friend, same questions.", Icon: Swords },
+    { id: "league", label: "League", desc: "Your weekly study league.", Icon: Trophy },
+    { id: "share", label: "Share report", desc: "Show family your progress.", Icon: Share2 },
+    { id: "reading", label: "Reading", desc: "Large text and easy-read.", Icon: BookOpenText },
+  ];
+  const navActive = !toolbox ? "home"
+    : toolbox === "journey" ? "journey"
+    : toolbox === "practice" ? "practice" : "more";
+  const goNav = (id) => {
+    if (id === "home") setToolbox(null);
+    else if (id === "cards") handleAction(flashcardsAction(learningRecords, learningMistakes, track));
+    else setToolbox(id);
+  };
+
   return (
     <div className="h-[100dvh] h-screen flex flex-col bg-background overflow-hidden">
-      <header className="flex items-center justify-between px-2 sm:px-4 py-3 border-b bg-background/80 backdrop-blur sticky top-0 z-10 gap-1">
-        <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
-          <Button variant="ghost" size="icon" className="shrink-0 h-8 w-8" onClick={() => setHistoryOpen(true)} title="History">
-            <Menu className="w-5 h-5" />
-          </Button>
-          <div className="w-8 h-8 rounded-full bg-gradient-to-br from-indigo-500 to-violet-600 flex items-center justify-center shrink-0">
-            <Sparkles className="w-4 h-4 text-white" />
+      <header className="flex items-center justify-between px-3 sm:px-4 py-2.5 border-b border-border bg-card/90 backdrop-blur sticky top-0 z-10 gap-2">
+        <div className="flex items-center gap-2 min-w-0">
+          <div className="w-9 h-9 rounded-xl bg-primary flex items-center justify-center shrink-0 text-white font-extrabold shadow-soft" aria-hidden="true">α</div>
+          <div className="min-w-0">
+            <div className="font-bold leading-none text-sm sm:text-base truncate">Alpha Study</div>
+            <div className="text-[11px] sm:text-xs text-muted-foreground truncate mt-0.5">Calm steps to 398 — one thing at a time</div>
           </div>
-          <div className="min-w-0 hidden xs:block sm:block">
-            <div className="font-semibold leading-none text-sm sm:text-base truncate">Alpha Study</div>
-            <div className="text-[11px] sm:text-xs text-muted-foreground truncate">Your learning orchestrator</div>
-          </div>
-          <div className="xs:hidden font-semibold text-sm truncate sm:hidden">Alpha</div>
-        </div>
-        <div className="flex items-center gap-1">
           {activeMission && activeMission.steps && (
-            <Badge variant="outline" className="text-indigo-600 border-indigo-200">
+            <Badge variant="outline" className="hidden sm:inline-flex text-indigo-700 border-indigo-200 bg-indigo-50">
               Mission · {Math.min((activeMission.current_step || 0) + 1, activeMission.steps.length)}/{activeMission.steps.length}
             </Badge>
           )}
-          <button className="h-8 px-2 inline-flex items-center rounded-md text-sm hover:bg-accent transition" title="Flashcards — recall practice + formula sheets"
-            onClick={() => handleAction(flashcardsAction(learningRecords, learningMistakes, track))}>
-            <Layers className="w-4 h-4" /><span className="hidden sm:inline ml-1">Cards</span>
-          </button>
-          <button className="h-8 px-2 inline-flex items-center rounded-md text-sm hover:bg-accent transition" title="Speed drill — timed objective practice"
-            onClick={() => handleAction({ ...speedDrillAction(learningRecords), exam: track })}>
-            <Gauge className="w-4 h-4" /><span className="hidden sm:inline ml-1">Drill</span>
-          </button>
-          <button className="h-8 px-2 inline-flex items-center rounded-md text-sm hover:bg-accent transition" title="Full JAMB CBT mock — 180 questions, 120 minutes, /400 (WAEC mock not available yet)"
-            onClick={() => handleAction(mockExamAction(learningRecords))}>
-            <Timer className="w-4 h-4" /><span className="hidden sm:inline ml-1">Mock</span>
-          </button>
-          <Button variant="ghost" size="icon" onClick={() => setTtsOn((v) => !v)} title="Toggle Alpha's voice">
-            {ttsOn ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4" />}
+        </div>
+        {/* Desktop top nav — same 5 destinations as the mobile bottom bar */}
+        <nav className="hidden md:flex items-center gap-1" aria-label="Main">
+          {navItems.map(({ id, label, Icon }) => (
+            <button key={id} type="button" onClick={() => goNav(id)} aria-current={navActive === id ? "page" : undefined}
+              className={`inline-flex items-center gap-1.5 min-h-11 px-3.5 rounded-full text-sm font-semibold transition ${navActive === id ? "bg-primary text-white shadow-soft" : "text-muted-foreground hover:bg-accent hover:text-foreground"}`}>
+              <Icon className="w-4 h-4" /> {label}
+            </button>
+          ))}
+        </nav>
+        <div className="flex items-center gap-0.5 md:hidden">
+          <Button variant="ghost" size="icon" onClick={() => setTtsOn((v) => !v)} title="Toggle Alpha's voice" aria-label="Toggle Alpha's voice">
+            {ttsOn ? <Volume2 className="w-5 h-5" /> : <VolumeX className="w-5 h-5" />}
           </Button>
-          <Link to="/notes">
-            <Button variant="ghost" size="icon" title="My notes">
-              <Notebook className="w-4 h-4" />
-            </Button>
-          </Link>
-          <Button variant="ghost" size="icon" onClick={handleLogout} title="Log out" aria-label="Log out">
-            <LogOut className="w-4 h-4" />
+          <Button variant="ghost" size="icon" onClick={() => setHistoryOpen(true)} title="History" aria-label="History">
+            <History className="w-5 h-5" />
           </Button>
         </div>
       </header>
 
-      {!activePortal && <StudyHud records={learningRecords} dueCount={dueReviews.length} />}
-      {!activePortal && !loading && (
+      {!activePortal && !toolbox && <StudyHud records={learningRecords} dueCount={dueReviews.length} />}
+      {!activePortal && !toolbox && !loading && (
         <DailyMission
           records={learningRecords}
           dueReviews={dueReviews}
           onLaunchStep={(step) => handleAction(stepAction(step, seenQuestionsOf(learningRecords)))}
         />
-      )}
-
-      {!activePortal && !loading && (
-        <div className="shrink-0 border-b bg-background">
-          <div className="max-w-3xl mx-auto px-3 sm:px-4 py-2">
-            <div className="flex gap-1.5 overflow-x-auto pb-1" role="tablist" aria-label="Study toolbox">
-              {[["journey","🧭 Journey"],["plan","📅 Plan"],["mistakes","📓 Mistakes"],["map","🗺️ Mastery map"],["challenge","⚔️ Challenge"],["league","🏆 League"],["share","👨‍👩‍👧 Share"],["reading","🔤 Reading"]].map(([id,label]) => (
-                <button key={id} type="button" role="tab" aria-selected={toolbox===id}
-                  onClick={() => setToolbox(toolbox===id ? null : id)}
-                  className={`shrink-0 text-xs font-semibold px-3 min-h-9 rounded-full border transition ${toolbox===id ? "bg-indigo-600 text-white border-indigo-600" : "bg-card hover:bg-accent"}`}>
-                  {label}
-                </button>
-              ))}
-            </div>
-            {toolbox && (
-              <div className="max-h-[46dvh] overflow-y-auto py-2 space-y-3">
-                {toolbox === "journey" && <SyllabusJourney records={learningRecords} track={track} onTrackChange={changeTrack} subject={journeySubject} onSubjectChange={changeJourneySubject} onLaunchStep={launchStep} />}
-                {toolbox === "plan" && <StudyPlanCard records={learningRecords} dueReviews={dueReviews} mistakes={learningMistakes} onLaunchStep={launchStep} />}
-                {toolbox === "mistakes" && <MistakeBook mistakes={learningMistakes} onRetry={launchStep} />}
-                {toolbox === "map" && <MasteryHeatmap records={learningRecords} exam={track} onLaunchStep={launchStep} />}
-                {toolbox === "challenge" && <ChallengeCard records={learningRecords} exam={track} onLaunchStep={launchStep} challengerName={user?.email?.split("@")[0]} />}
-                {toolbox === "league" && <LeagueCard />}
-                {toolbox === "share" && <ShareReportCard records={learningRecords} name={user?.email?.split("@")[0]} mockTrend={mockTrendFromHistory(loadMockHistory())} />}
-                {toolbox === "reading" && <A11yToggle />}
-              </div>
-            )}
-          </div>
-        </div>
       )}
 
       <div className="flex-1 relative overflow-hidden">
@@ -1065,6 +1058,84 @@ export default function Home() {
               className="absolute inset-0 overflow-y-auto"
             >
               <PortalRouter portal={activePortal} onComplete={handlePortalComplete} onExit={handlePortalExit} />
+            </motion.div>
+          ) : toolbox ? (
+            <motion.div
+              key={`toolbox-${toolbox}`}
+              initial={{ opacity: 0, y: 12 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -8 }}
+              transition={{ duration: 0.22, ease: "easeOut" }}
+              className="absolute inset-0 overflow-y-auto overscroll-contain"
+            >
+              <div className="max-w-3xl mx-auto px-3 sm:px-4 py-3 pb-6">
+                <div className="flex items-center gap-2 mb-3">
+                  <button type="button" onClick={() => setToolbox(null)} aria-label="Back to Home"
+                    className="inline-flex items-center justify-center h-11 w-11 rounded-full border border-border bg-card shadow-soft hover:bg-accent transition">
+                    <ChevronLeft className="w-5 h-5" />
+                  </button>
+                  <h2 className="text-lg font-bold">{toolboxTitles[toolbox] || "Study tools"}</h2>
+                </div>
+                {toolbox === "journey" && <SyllabusJourney records={learningRecords} track={track} onTrackChange={changeTrack} subject={journeySubject} onSubjectChange={changeJourneySubject} onLaunchStep={launchStep} />}
+                {toolbox === "plan" && <StudyPlanCard records={learningRecords} dueReviews={dueReviews} mistakes={learningMistakes} onLaunchStep={launchStep} />}
+                {toolbox === "mistakes" && <MistakeBook mistakes={learningMistakes} onRetry={launchStep} />}
+                {toolbox === "map" && <MasteryHeatmap records={learningRecords} exam={track} onLaunchStep={launchStep} />}
+                {toolbox === "challenge" && <ChallengeCard records={learningRecords} exam={track} onLaunchStep={launchStep} challengerName={user?.email?.split("@")[0]} />}
+                {toolbox === "league" && <LeagueCard />}
+                {toolbox === "share" && <ShareReportCard records={learningRecords} name={user?.email?.split("@")[0]} mockTrend={mockTrendFromHistory(loadMockHistory())} />}
+                {toolbox === "reading" && <A11yToggle />}
+                {toolbox === "practice" && (
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <button type="button" onClick={() => handleAction({ ...speedDrillAction(learningRecords), exam: track })}
+                      className="text-left rounded-3xl border border-border bg-card shadow-soft p-5 hover:border-indigo-300 active:scale-[0.99] transition">
+                      <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-indigo-50 text-primary"><Gauge className="w-5 h-5" /></span>
+                      <span className="mt-3 block font-bold">Speed drill</span>
+                      <span className="mt-1 block text-sm text-muted-foreground">Timed objective practice — train real CBT pace, about 40 seconds a question.</span>
+                    </button>
+                    <button type="button" onClick={() => handleAction(mockExamAction(learningRecords))}
+                      className="text-left rounded-3xl border border-border bg-card shadow-soft p-5 hover:border-indigo-300 active:scale-[0.99] transition">
+                      <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-teal-50 text-teal-700"><Timer className="w-5 h-5" /></span>
+                      <span className="mt-3 block font-bold">Full CBT mock</span>
+                      <span className="mt-1 block text-sm text-muted-foreground">180 questions, 120 minutes, scored /400 — the real UTME before the real UTME.</span>
+                    </button>
+                  </div>
+                )}
+                {toolbox === "more" && (
+                  <div className="grid grid-cols-2 gap-3">
+                    {moreTiles.map(({ id, label, desc, Icon }) => (
+                      <button key={id} type="button" onClick={() => setToolbox(id)}
+                        className="text-left rounded-3xl border border-border bg-card shadow-soft p-4 min-h-24 hover:border-indigo-300 active:scale-[0.99] transition">
+                        <span className="flex h-10 w-10 items-center justify-center rounded-2xl bg-indigo-50 text-primary"><Icon className="w-5 h-5" /></span>
+                        <span className="mt-2.5 block font-bold text-sm">{label}</span>
+                        <span className="mt-0.5 block text-xs text-muted-foreground leading-snug">{desc}</span>
+                      </button>
+                    ))}
+                    <Link to="/notes" className="rounded-3xl border border-border bg-card shadow-soft p-4 min-h-24 hover:border-indigo-300 active:scale-[0.99] transition">
+                      <span className="flex h-10 w-10 items-center justify-center rounded-2xl bg-indigo-50 text-primary"><Notebook className="w-5 h-5" /></span>
+                      <span className="mt-2.5 block font-bold text-sm">My notes</span>
+                      <span className="mt-0.5 block text-xs text-muted-foreground leading-snug">Everything you saved while learning.</span>
+                    </Link>
+                    <button type="button" onClick={() => setHistoryOpen(true)}
+                      className="text-left rounded-3xl border border-border bg-card shadow-soft p-4 min-h-24 hover:border-indigo-300 active:scale-[0.99] transition">
+                      <span className="flex h-10 w-10 items-center justify-center rounded-2xl bg-indigo-50 text-primary"><History className="w-5 h-5" /></span>
+                      <span className="mt-2.5 block font-bold text-sm">History</span>
+                      <span className="mt-0.5 block text-xs text-muted-foreground leading-snug">Past conversations with Alpha.</span>
+                    </button>
+                    <button type="button" onClick={() => setTtsOn((v) => !v)}
+                      className="text-left rounded-3xl border border-border bg-card shadow-soft p-4 min-h-24 hover:border-indigo-300 active:scale-[0.99] transition">
+                      <span className="flex h-10 w-10 items-center justify-center rounded-2xl bg-indigo-50 text-primary">{ttsOn ? <Volume2 className="w-5 h-5" /> : <VolumeX className="w-5 h-5" />}</span>
+                      <span className="mt-2.5 block font-bold text-sm">Alpha's voice {ttsOn ? "on" : "off"}</span>
+                      <span className="mt-0.5 block text-xs text-muted-foreground leading-snug">Tap to turn spoken replies {ttsOn ? "off" : "on"}.</span>
+                    </button>
+                    <button type="button" onClick={handleLogout}
+                      className="text-left rounded-3xl border border-border bg-card shadow-soft p-4 min-h-24 hover:border-rose-300 active:scale-[0.99] transition">
+                      <span className="flex h-10 w-10 items-center justify-center rounded-2xl bg-rose-50 text-rose-700"><LogOut className="w-5 h-5" /></span>
+                      <span className="mt-2.5 block font-bold text-sm">Log out</span>
+                      <span className="mt-0.5 block text-xs text-muted-foreground leading-snug">Your progress stays saved to your account.</span>
+                    </button>
+                  </div>
+                )}
+              </div>
             </motion.div>
           ) : (
             <motion.div
@@ -1102,6 +1173,22 @@ export default function Home() {
         </AnimatePresence>
       </div>
 
+      {!activePortal && (
+        <nav className="md:hidden shrink-0 border-t border-border bg-card/95 backdrop-blur pb-[env(safe-area-inset-bottom)]" aria-label="Main">
+          <div className="grid grid-cols-5">
+            {navItems.map(({ id, label, Icon }) => (
+              <button key={id} type="button" onClick={() => goNav(id)} aria-current={navActive === id ? "page" : undefined}
+                className={`flex min-h-14 flex-col items-center justify-center gap-0.5 py-1.5 text-[11px] font-semibold transition ${navActive === id ? "text-primary" : "text-muted-foreground"}`}>
+                <span className={`flex h-7 w-12 items-center justify-center rounded-full transition ${navActive === id ? "bg-indigo-100" : ""}`}>
+                  <Icon className="w-5 h-5" />
+                </span>
+                {label}
+              </button>
+            ))}
+          </div>
+        </nav>
+      )}
+
       <Sheet open={historyOpen} onOpenChange={setHistoryOpen}>
         <SheetContent side="left" className="w-[85vw] max-w-[320px] sm:max-w-sm p-0 flex flex-col">
           <SheetHeader className="p-4 border-b text-left shrink-0">
@@ -1121,7 +1208,7 @@ export default function Home() {
             ))}
           </div>
           <div className="p-3 border-t space-y-2">
-            <Link to="/notes" onClick={() => setHistoryOpen(false)} className="flex items-center gap-2 text-sm text-indigo-600 hover:underline"><Notebook className="w-4 h-4" /> View all notes</Link>
+            <Link to="/notes" onClick={() => setHistoryOpen(false)} className="flex items-center gap-2 text-sm font-semibold text-primary hover:underline min-h-11"><Notebook className="w-4 h-4" /> View all notes</Link>
             <button type="button" onClick={handleLogout} className="flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground">
               <LogOut className="w-4 h-4" /> Log out
             </button>

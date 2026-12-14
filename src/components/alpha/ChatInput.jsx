@@ -27,7 +27,7 @@ export default function ChatInput({ onSend, thinking }) {
   };
 
   return (
-    <div className="border-t bg-background p-3">
+    <div className="bg-background px-3 pb-2 pt-1">
       <div className="max-w-3xl mx-auto">
         {attachNote && (
           <div role="note" className="mb-2 text-xs rounded-xl border border-amber-200 bg-amber-50 text-amber-800 px-3 py-2">
@@ -36,7 +36,7 @@ export default function ChatInput({ onSend, thinking }) {
             question (or describe the diagram) and Alpha will work it with you.
           </div>
         )}
-        <div className="flex items-end gap-2 rounded-2xl border bg-card p-2 focus-within:ring-2 focus-within:ring-indigo-200 transition">
+        <div className="flex items-end gap-2 rounded-3xl border border-border bg-card p-1.5 shadow-soft focus-within:ring-2 focus-within:ring-indigo-200 transition">
           <Button
             variant="ghost" size="icon"
             onClick={() => setAttachNote((v) => !v)}
@@ -55,9 +55,9 @@ export default function ChatInput({ onSend, thinking }) {
             onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); submit(); } }}
             placeholder="Talk to Alpha…"
             rows={1}
-            className="resize-none border-0 bg-transparent focus-visible:ring-0 max-h-40 min-h-[40px]"
+            className="resize-none border-0 bg-transparent focus-visible:ring-0 max-h-40 min-h-11 text-base"
           />
-          <Button size="icon" onClick={submit} disabled={thinking || !text.trim()}>
+          <Button size="icon" className="rounded-full shrink-0" aria-label="Send" onClick={submit} disabled={thinking || !text.trim()}>
             <Send className="w-4 h-4" />
           </Button>
         </div>
