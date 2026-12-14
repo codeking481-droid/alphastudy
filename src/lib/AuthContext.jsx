@@ -8,6 +8,7 @@ import { db } from '@/api/alphaClient';
  *   isLoading: boolean,
  *   login: (email: string, password: string) => Promise<unknown>,
  *   register: (payload: Record<string, unknown>) => Promise<unknown>,
+ *   guest: () => Promise<unknown>,
  *   logout: () => void,
  *   checkAuth: () => Promise<void>,
  * }} AuthContextValue
@@ -55,6 +56,10 @@ export const AuthProvider = ({ children }) => {
     return data;
   };
 
+  const guest = async () => {
+    const data = await db.auth.guest();
+    setUser(data.user); setIsAuthenticated(true); return data;
+  };
   const logout = () => {
     db.auth.logout();
     setUser(null);
@@ -62,7 +67,7 @@ export const AuthProvider = ({ children }) => {
   };
 
   return (
-    <AuthContext.Provider value={{ user, isAuthenticated, isLoading, login, register, logout, checkAuth }}>
+    <AuthContext.Provider value={{ user, isAuthenticated, isLoading, login, register, guest, logout, checkAuth }}>
       {children}
     </AuthContext.Provider>
   );

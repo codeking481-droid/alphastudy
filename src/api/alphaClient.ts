@@ -2,7 +2,7 @@ import { API_BASE } from '../lib/apiConfig.js';
 
 // Every request times out. Without this a hung connection left Submit
 // spinning (or worse, silently latched) forever — the 60s-CBT bug.
-export const REQUEST_TIMEOUT_MS = 10_000;
+export const REQUEST_TIMEOUT_MS = 15_000;
 
 function getToken() {
   return localStorage.getItem('alpha_auth_token');
@@ -25,8 +25,22 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
   if (body) options.body = JSON.stringify(body);
 
   let res: Response;
+  // Nigerian carrier paths drop fetches ("Failed to fetch") while the
+  // server is fine: retry network-level failures with backoff for GETs
+  // and auth posts (register retry -> 409 handled as existing account).
+  const retryable = method === 'GET' || path.startsWith('/api/auth/');
+  let lastErr: any;
+  for (let attempt = 0; attempt < (retryable ? 3 : 1); attempt++) {
+    try {
+      res = await fetch(url, { ...options, signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
+      lastErr = null; break;
+    } catch (err: any) {
+      lastErr = err;
+      if (attempt < 2 && retryable) await new Promise(r => setTimeout(r, 1200 * (attempt + 1)));
+    }
+  }
   try {
-    res = await fetch(url, options);
+    if (lastErr) throw lastErr;
   } catch (err: any) {
     if (err?.name === 'TimeoutError' || err?.name === 'AbortError') {
       throw new Error(
@@ -61,7 +75,7 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
   }
 
   if (!res.ok || !json.success) {
-    throw new Error(json.error || `Request failed: ${res.status}`);
+    const e:any = new Error(json.error || `Request failed: ${res.status}`); e.status = res.status; throw e;
   }
   return json.data as T;
 }
@@ -99,6 +113,12 @@ export const db = {
     },
     async login(email: string, password: string) {
       const data = await request<any>('POST', '/api/auth/login', { email, password });
+      localStorage.setItem('alpha_auth_token', data.token);
+      localStorage.setItem('alpha_auth_user', JSON.stringify(data.user));
+      return data;
+    },
+    async guest() {
+      const data = await request<any>('POST', '/api/auth/guest', {});
       localStorage.setItem('alpha_auth_token', data.token);
       localStorage.setItem('alpha_auth_user', JSON.stringify(data.user));
       return data;

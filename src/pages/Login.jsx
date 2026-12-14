@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -11,7 +11,7 @@ import { useServerHealth } from "@/lib/useServerHealth";
 import ServerStatusBanner from "@/components/ServerStatusBanner";
 
 export default function Login() {
-  const [email, setEmail] = useState("");
+  const [params] = useSearchParams(); const [email, setEmail] = useState(params.get("email") || "");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
@@ -24,7 +24,7 @@ export default function Login() {
     setError("");
     setLoading(true);
     try {
-      await login(email, password);
+      await login(email.trim().toLowerCase(), password);
       navigate("/");
     } catch (err) {
       const msg = err.message || "Invalid email or password";
@@ -32,7 +32,7 @@ export default function Login() {
       if (msg.includes("HTML page") || msg.includes("does not exist")) {
         setError("Unable to connect to the server. Please try again in a moment.");
       } else if (msg.includes("Invalid email or password")) {
-        setError("Incorrect email or password. Please check your credentials.");
+        setError("Email or password no correct. Check am, or tap Forgot password.");
       } else {
         setError(msg);
       }
@@ -48,7 +48,7 @@ export default function Login() {
       <ServerStatusBanner status={serverStatus} onRetry={retryServer} actionLabel="You can still try logging in — it may work once the server is ready." />
 
       {error && (
-        <div className="mb-4 p-3 rounded-lg border border-red-500/30 bg-red-500/10 text-red-700 text-sm flex items-start gap-2">
+        <div className="mb-4 p-3 rounded-lg border border-red-500/30 bg-red-500/10 text-red-200 font-medium text-sm flex items-start gap-2">
           <ServerCrash className="w-4 h-4 mt-0.5 flex-shrink-0" />
           <span>{error}</span>
         </div>

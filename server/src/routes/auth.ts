@@ -85,13 +85,27 @@ export async function authRoutes(app: FastifyInstance) {
     if (existing.length > 0) {
       return reply.status(409).send({ success: false, error: 'Email already registered' });
     }
-
     const passwordHash = await bcrypt.hash(password, 12);
-    const result = await db
-      .insert(users)
-      .values({ email, passwordHash, firstName, middleName, lastName })
-      .returning();
-    const user = result[0];
+    // Guest claiming an account: convert guest row, progress preserved.
+    let user: any;
+    const authHeader = request.headers.authorization;
+    if (authHeader?.startsWith('Bearer ')) {
+      try {
+        const decoded = jwt.verify(authHeader.slice(7), getEnv().JWT_SECRET) as any;
+        const [guestRow] = await db.select().from(users).where(eq(users.id, decoded.userId)).limit(1);
+        if (guestRow && guestRow.email.endsWith('@guest.alphastudy.local')) {
+          const [updated] = await db.update(users)
+            .set({ email, passwordHash, firstName, middleName, lastName, updatedAt: new Date() })
+            .where(eq(users.id, guestRow.id)).returning();
+          user = updated;
+        }
+      } catch { /* invalid token: fall through to normal register */ }
+    }
+    if (!user) {
+      const result = await db.insert(users)
+        .values({ email, passwordHash, firstName, middleName, lastName }).returning();
+      user = result[0];
+    }
 
     const env = getEnv();
     const token = jwt.sign(
@@ -114,6 +128,19 @@ export async function authRoutes(app: FastifyInstance) {
         },
       },
     });
+  });
+
+
+  // Guest start: signup must never block the game. Progress saved on guest
+  // row; registering later with guest token converts it (see register).
+  app.post('/api/auth/guest', async (_request: FastifyRequest, reply: FastifyReply) => {
+    const db = getDb();
+    const email = `guest-${crypto.randomUUID()}@guest.alphastudy.local`;
+    const [user] = await db.insert(users).values({ email, passwordHash: null }).returning();
+    const token = jwt.sign({ userId: user.id, email: user.email, role: user.role },
+      getEnv().JWT_SECRET, { expiresIn: '30d' });
+    return reply.status(201).send({ success: true, data: { token,
+      user: { id: user.id, email: user.email, firstName: null, middleName: null, lastName: null, role: user.role, guest: true } } });
   });
 
   // ---------------------------------------------------------------------------

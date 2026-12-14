@@ -70,7 +70,8 @@ export async function llmRateLimitMiddleware(
   }
 }
 const PRIMARY_MODEL = process.env.GROQ_MODEL || 'openai/gpt-oss-120b';
-const FALLBACK_MODELS = ['llama-3.3-70b-versatile', 'llama-3.1-8b-instant'];
+// Retired llama models 404 on free tier (2026-08); current free fallbacks:
+const FALLBACK_MODELS = ['openai/gpt-oss-20b', 'qwen/qwen3-32b'];
 
 export const LLM_FETCH_TIMEOUT_MS = 30_000;
 // Input caps: a single invoke must not be able to spend unbounded quota.
@@ -179,12 +180,12 @@ export async function llmRoutes(app: FastifyInstance) {
         if (!res.ok) {
           lastError = text.substring(0, 500);
           console.error(`Groq ${model} error ${res.status}:`, lastError);
-          if (res.status === 429 || res.status === 502 || res.status === 529) {
+          if (res.status === 429 || res.status === 404 || res.status === 502 || res.status === 529) {
             if (model !== models[models.length - 1]) {
               console.log(`→ Retrying with fallback ${models[models.indexOf(model) + 1]}`);
               continue;
             }
-            return reply.status(429).send({ success: false, error: `Groq rate limited on ${model}. Please wait 30s and try again.` });
+            return reply.status(res.status === 429 ? 429 : 502).send({ success: false, error: res.status === 429 ? 'AI is busy right now. Wait small, then tap again.' : 'AI lesson failed. Tap again.' });
           }
           return reply.status(502).send({ success: false, error: `Groq API error: ${res.status}` });
         }
