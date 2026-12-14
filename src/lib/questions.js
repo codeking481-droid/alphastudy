@@ -73,7 +73,7 @@ function extractCorrectIndex(q, options) {
     return parseInt(indexRaw.trim(), 10);
   }
   // Answer fields: a letter ("B"), an index number, or the option text itself.
-  const raw = q.correct_option ?? q.correctOption ?? q.answer;
+  const raw = q.correct_option ?? q.correctOption ?? q.answer ?? q.correctAnswer ?? q.correct_answer;
   if (typeof raw === 'number' && Number.isInteger(raw)) return raw;
   if (typeof raw === 'string') {
     const t = raw.trim();
@@ -176,14 +176,32 @@ function isExcluded(q, sets) {
   return sets.texts.has(normalizeQuestionText(q.question_text));
 }
 
+const ALOC_SLUG_TO_APP_SUBJECT = {
+  mathematics: 'Mathematics',
+  physics: 'Physics',
+  chemistry: 'Chemistry',
+  english: 'Use of English',
+  biology: 'Biology',
+  economics: 'Economics',
+  government: 'Government',
+  literature: 'Literature in English',
+};
+
 function normalizeAlocQuestions(raw, fallback = {}) {
   const list = raw?.data || raw?.questions || raw || [];
   if (!Array.isArray(list)) return [];
   return dedupQuestions(
     list.map((q) => ({
       ...q,
+      // Station v1 slugs ('chemistry', 'english') -> app subject names.
+      subject:
+        ALOC_SLUG_TO_APP_SUBJECT[String(q.subject || '').toLowerCase()] ||
+        q.subject ||
+        fallback.subject,
       provenance: 'aloc_sourced',
-      source_label: `ALOC ${q.examType || fallback.exam || 'JAMB'} ${q.subject || fallback.subject || ''} ${q.year || ''}`.trim(),
+      source_label:
+        q.source_label ||
+        `${String(q.examType || fallback.exam || 'JAMB').toUpperCase()}${q.year ? ` ${q.year}` : ''} past question (ALOC)`,
     })),
     fallback
   );

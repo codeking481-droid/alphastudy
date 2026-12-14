@@ -33,6 +33,13 @@ export const ADDITIVE_MIGRATIONS_SQL = `
   ALTER TABLE "learning_records" ADD COLUMN IF NOT EXISTS "weighted_questions" real DEFAULT 0 NOT NULL;
   ALTER TABLE "learning_records" ADD COLUMN IF NOT EXISTS "weighted_correct" real DEFAULT 0 NOT NULL;
   ALTER TABLE "learning_records" ADD COLUMN IF NOT EXISTS "pattern_clean_counts" jsonb DEFAULT '{}'::jsonb;
+  DO $$ BEGIN
+    IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name = 'questions') THEN
+      ALTER TABLE "questions" ADD COLUMN IF NOT EXISTS "external_id" varchar(255);
+      CREATE UNIQUE INDEX IF NOT EXISTS "questions_external_id_unique"
+        ON "questions" ("external_id") WHERE "external_id" IS NOT NULL;
+    END IF;
+  END $$;
   UPDATE "learning_records"
      SET "sessions" = GREATEST("streak", CASE WHEN "attempts" > 0 THEN 1 ELSE 0 END)
    WHERE "sessions" = 0;
@@ -216,8 +223,11 @@ export async function autoMigrate(target: string | import('@electric-sql/pglite'
         "difficulty" "question_difficulty" DEFAULT 'intermediate' NOT NULL,
         "provenance" "question_provenance" DEFAULT 'authored_practice' NOT NULL,
         "source_label" varchar(500),
+        "external_id" varchar(255),
         "created_at" timestamp with time zone DEFAULT now() NOT NULL
       );
+      CREATE UNIQUE INDEX IF NOT EXISTS "questions_external_id_unique"
+        ON "questions" ("external_id") WHERE "external_id" IS NOT NULL;
 
       CREATE TABLE IF NOT EXISTS "portal_sessions" (
         "id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,

@@ -41,11 +41,11 @@ describe('answer verification across fields', () => {
 describe('concept tagging', () => {
   it('infers curriculum concepts from question text', () => {
     expect(tagAlocConcept('Mathematics', 'Find dy/dx if y = x^2')).toBe('Differentiation');
-    expect(tagAlocConcept('Chemistry', 'During electrolysis, the cathode…')).toBe('Electrochemistry');
+    expect(tagAlocConcept('Chemistry', 'During electrolysis, the cathode…')).toBe('Electrolysis');
     expect(tagAlocConcept('Physics', 'A lens of focal length 10 cm forms an image…'))
-      .toBe('Light and optical instruments');
+      .toBe('Lenses');
     expect(tagAlocConcept('English', 'Choose the word nearest in meaning to BRIEF'))
-      .toBe('Synonyms & antonyms');
+      .toBe('Synonyms');
   });
   it('returns null rather than guessing', () => {
     expect(tagAlocConcept('Mathematics', 'What is 2 + 2?')).toBeNull();
@@ -74,52 +74,133 @@ describe('planSweeps', () => {
       years: Array(10).fill(2020),
       searches: Array(10).fill('x'),
     });
-    expect(huge.length).toBeLessThanOrEqual(60);
+    expect(huge.length).toBeLessThanOrEqual(80);
   });
 });
 
-describe('runBulkSync (mocked ALOC pages)', () => {
-  it('paginates until a short page, dedups across pages, counts explanations', async () => {
-    const pages: Record<number, any> = {
-      1: { data: [row(1, { explanation: 'worked' }), row(2)] },
-      2: { data: [row(2), row(3)] }, // row(2) repeats -> duplicate
-      3: { data: [row(4)] }, // short page -> stop
+describe('runBulkSync (mocked Station v1 cursor pages)', () => {
+  it('follows nextCursor until hasMore=false, dedups, tracks credits', async () => {
+    const pages: Record<string, any> = {
+      start: {
+        data: [row(1, { explanation: 'worked' }), row(2)],
+        pagination: { nextCursor: 'c2', hasMore: true },
+        meta: { creditsUsed: 1, creditsRemaining: 900 },
+      },
+      c2: {
+        data: [row(2), row(3)], // row(2) repeats -> duplicate
+        pagination: { nextCursor: 'c3', hasMore: true },
+        meta: { creditsUsed: 1, creditsRemaining: 899 },
+      },
+      c3: {
+        data: [row(4)],
+        pagination: { nextCursor: null, hasMore: false },
+        meta: { creditsUsed: 1, creditsRemaining: 898 },
+      },
     };
     const inserted: any[] = [];
+    const cursorsSeen: any[] = [];
     const result = await runBulkSync({
       sweeps: [{ subject: 'Mathematics', year: 2020, examType: 'JAMB' }],
-      pageSize: 2,
-      fetchPage: async ({ page }) => pages[page] || { data: [] },
+      pageSize: 15,
+      fetchPage: async ({ cursor, limit }) => {
+        cursorsSeen.push(cursor);
+        expect(limit).toBeLessThanOrEqual(15);
+        return pages[cursor || 'start'];
+      },
       insert: async (q) => { inserted.push(q); return true; },
     });
+    expect(cursorsSeen).toEqual([undefined, 'c2', 'c3']);
     expect(result.totals).toMatchObject({
-      pages: 3, fetched: 5, imported: 4, skippedDuplicates: 1, withExplanation: 1,
+      pages: 3, fetched: 5, imported: 4, skippedDuplicates: 1,
+      withExplanation: 1, requests: 3, creditsUsed: 3, creditsRemaining: 898,
     });
-    expect(inserted.map((q) => q.questionText)).toHaveLength(4);
     expect(inserted[0].provenance).toBe('third_party_sourced');
   });
 
-  it('respects totalPages hint and page cap', async () => {
-    const fetchPage = vi.fn(async () => ({
-      data: [row(1), row(2)],
-      pagination: { totalPages: 2 },
-    }));
-    const result = await runBulkSync({
+  it('clamps pageSize to Station v1 max 15', async () => {
+    const limits: number[] = [];
+    await runBulkSync({
       sweeps: [{ subject: 'Mathematics' }],
-      pageSize: 2,
-      maxPagesPerSweep: 20,
+      pageSize: 100,
+      fetchPage: async ({ limit }) => { limits.push(limit); return { data: [] }; },
+      insert: async () => true,
+    });
+    expect(limits).toEqual([15]);
+  });
+
+  it('credit guard: stops at reserve and at request budget', async () => {
+    let n = 0;
+    const fetchPage = async () => ({
+      data: [row(++n)],
+      pagination: { nextCursor: `c${n}`, hasMore: true },
+      meta: { creditsUsed: 1, creditsRemaining: 102 - n },
+    });
+    const byReserve = await runBulkSync({
+      sweeps: [{ subject: 'Mathematics' }, { subject: 'Physics' }],
+      creditReserve: 100,
       fetchPage,
       insert: async () => true,
     });
-    expect(fetchPage).toHaveBeenCalledTimes(2);
-    expect(result.totals.pages).toBe(2);
+    // remaining hits 100 after 2 requests -> stop, second sweep untouched
+    expect(byReserve.totals.requests).toBe(2);
+    expect(byReserve.stopReason).toContain('credit reserve');
+
+    n = 0;
+    const byBudget = await runBulkSync({
+      sweeps: [{ subject: 'Mathematics' }],
+      maxRequests: 3,
+      fetchPage: async () => ({
+        data: [row(++n)],
+        pagination: { nextCursor: `c${n}`, hasMore: true },
+        meta: { creditsUsed: 1, creditsRemaining: 900 },
+      }),
+      insert: async () => true,
+    });
+    expect(byBudget.totals.requests).toBe(3);
+    expect(byBudget.stopReason).toContain('request budget');
+  });
+
+  it('429 backs off then stops the whole sync', async () => {
+    const sleeps: number[] = [];
+    let calls = 0;
+    const result = await runBulkSync({
+      sweeps: [{ subject: 'Mathematics' }, { subject: 'Physics' }],
+      paceMs: 2500,
+      sleep: async (ms) => { sleeps.push(ms); },
+      fetchPage: async () => { calls++; throw new Error('ALOC rate limited (429)'); },
+      insert: async () => true,
+    });
+    expect(calls).toBe(3); // initial + 2 retries
+    expect(sleeps.length).toBeGreaterThanOrEqual(2);
+    expect(result.stopReason).toContain('rate limited');
+    expect(result.sweeps).toHaveLength(1); // second sweep never started
+  });
+
+  it('targetPerSubject stops a subject across year sweeps', async () => {
+    let n = 0;
+    const result = await runBulkSync({
+      sweeps: [
+        { subject: 'Mathematics', year: 2024 },
+        { subject: 'Mathematics', year: 2023 },
+        { subject: 'Physics', year: 2024 },
+      ],
+      targetPerSubject: 2,
+      alreadyImportedPerSubject: { Physics: 2 },
+      fetchPage: async ({ subject }) => ({
+        data: [row(++n, { subject }), row(++n, { subject })],
+        pagination: { hasMore: false },
+        meta: { creditsUsed: 1, creditsRemaining: 900 },
+      }),
+      insert: async () => true,
+    });
+    expect(result.totals.imported).toBe(2);
+    expect(result.totals.requests).toBe(1);
   });
 
   it('dedups against existing DB keys and skips invalid rows', async () => {
     const existing = new Set([questionDedupKey(row(1).question, 'Mathematics')]);
     const result = await runBulkSync({
       sweeps: [{ subject: 'Mathematics' }],
-      pageSize: 50,
       existingKeys: existing,
       fetchPage: async () => ({
         data: [row(1), row(2), { question: 'broken', options: ['a'], answer: 'A' },
@@ -135,7 +216,6 @@ describe('runBulkSync (mocked ALOC pages)', () => {
   it('a failing sweep is recorded and does not abort other sweeps', async () => {
     const result = await runBulkSync({
       sweeps: [{ subject: 'Mathematics', year: 1990 }, { subject: 'Physics', year: 2020 }],
-      pageSize: 50,
       fetchPage: async ({ subject }) => {
         if (subject === 'Mathematics') throw new Error('ALOC API error 404');
         return { data: [{ ...row(9), subject: 'Physics' }] };
@@ -159,10 +239,16 @@ describe('runBulkSync (mocked ALOC pages)', () => {
     expect(insert).not.toHaveBeenCalled();
   });
 
-  it('extractAlocPage handles payload shapes', () => {
+  it('extractAlocPage reads cursor + credit meta', () => {
     expect(extractAlocPage([row(1)]).rows).toHaveLength(1);
-    expect(extractAlocPage({ questions: [row(1)] }).rows).toHaveLength(1);
     expect(extractAlocPage(null).rows).toEqual([]);
-    expect(extractAlocPage({ data: [], last_page: 7 }).totalPages).toBe(7);
+    const page = extractAlocPage({
+      data: [row(1)],
+      pagination: { nextCursor: 'abc', hasMore: true },
+      meta: { creditsUsed: 1, creditsRemaining: 999 },
+    });
+    expect(page).toMatchObject({
+      nextCursor: 'abc', hasMore: true, creditsUsed: 1, creditsRemaining: 999,
+    });
   });
 });

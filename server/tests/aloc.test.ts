@@ -3,6 +3,9 @@ import {
   normalizeAlocQuestion,
   normalizeAlocQuestions,
   questionDedupKey,
+  classifyAlocQuestion,
+  alocSubjectSlug,
+  appSubjectName,
 } from '../src/services/aloc.js';
 
 // ============================================================================
@@ -136,12 +139,15 @@ describe('normalizeAlocQuestion — tagging', () => {
       { ...base, answer: 'B' },
       { subject: 'Mathematics', search: 'Quadratic Equations' },
     );
-    expect(n?.concept).toBe('Quadratic Equations');
+    expect(n?.concept).toBe('Quadratic equations'); // canonicalized
     expect(n?.subject).toBe('Mathematics');
   });
 
-  it('concept falls back to topic, then subject', () => {
-    expect(normalizeAlocQuestion({ ...base, topic: 'Algebra', answer: 'B' })?.concept).toBe('Algebra');
+  it('unmapped topic lands in subject pool, topic label preserved', () => {
+    const n = normalizeAlocQuestion({ ...base, topic: 'Algebra', answer: 'B' });
+    expect(n?.concept).toBe('Mathematics'); // subject pool, never mis-mapped
+    expect(n?.conceptMapped).toBe(false);
+    expect(n?.topic).toBe('Algebra');
     expect(normalizeAlocQuestion({ ...base, answer: 'B' })?.concept).toBe('Mathematics');
   });
 
@@ -211,10 +217,15 @@ vi.mock('../src/db/index.js', () => ({
 }));
 vi.mock('../src/db/schema/index.js', () => ({
   users: { id: 'id', email: 'email' },
-  questions: { questionText: 'questionText', subject: 'subject' },
+  questions: {
+    questionText: 'questionText', subject: 'subject', externalId: 'externalId',
+    provenance: 'provenance', exam: 'exam', concept: 'concept',
+  },
 }));
 vi.mock('drizzle-orm', () => ({
   eq: (col: any, val: any) => ({ col, val }),
+  and: (...conds: any[]) => ({ and: conds }),
+  sql: (strings: any) => ({ sql: strings }),
 }));
 
 import Fastify from 'fastify';
@@ -228,16 +239,16 @@ const adminToken = jwt.sign({ userId: 'admin-1', email: 'admin@test.com', role: 
 const adminAuth = { authorization: `Bearer ${adminToken}` };
 
 describe('clampAlocLimit', () => {
-  it('allows 40-60 for exams, caps at 100', () => {
-    expect(clampAlocLimit('40', 20)).toBe(40);
-    expect(clampAlocLimit('60', 20)).toBe(60);
-    expect(clampAlocLimit('500', 20)).toBe(ALOC_MAX_LIMIT);
-    expect(ALOC_MAX_LIMIT).toBe(100);
+  it('Station v1: caps at 15 (1 credit/request)', () => {
+    expect(clampAlocLimit('10', 15)).toBe(10);
+    expect(clampAlocLimit('40', 15)).toBe(15);
+    expect(clampAlocLimit('500', 15)).toBe(ALOC_MAX_LIMIT);
+    expect(ALOC_MAX_LIMIT).toBe(15);
   });
-  it('falls back on garbage', () => {
-    expect(clampAlocLimit('abc', 20)).toBe(20);
-    expect(clampAlocLimit(undefined, 50)).toBe(50);
-    expect(clampAlocLimit('0', 20)).toBe(20);
+  it('falls back on garbage, still capped', () => {
+    expect(clampAlocLimit('abc', 15)).toBe(15);
+    expect(clampAlocLimit(undefined, 50)).toBe(15);
+    expect(clampAlocLimit('0', 10)).toBe(10);
   });
 });
 
@@ -268,7 +279,7 @@ describe('ALOC routes (mocked fetch/DB)', () => {
     delete process.env.ALOC_API_KEY;
   });
 
-  it('GET /questions forwards search and respects limit=60', async () => {
+  it('GET /questions maps subject to slug, clamps limit to 15, no search param', async () => {
     const res = await app.inject({
       method: 'GET',
       url: '/api/aloc/questions?subject=Mathematics&search=Quadratic%20Equations&limit=60',
@@ -276,19 +287,20 @@ describe('ALOC routes (mocked fetch/DB)', () => {
     });
     expect(res.statusCode).toBe(200);
     const calledUrl = new URL(fetchMock.mock.calls[0][0]);
-    expect(calledUrl.searchParams.get('search')).toBe('Quadratic Equations');
-    expect(calledUrl.searchParams.get('limit')).toBe('60');
-    expect(calledUrl.searchParams.get('subject')).toBe('Mathematics');
+    expect(calledUrl.searchParams.get('search')).toBeNull();
+    expect(calledUrl.searchParams.get('limit')).toBe('15');
+    expect(calledUrl.searchParams.get('subject')).toBe('mathematics');
+    expect(calledUrl.searchParams.get('examType')).toBe('jamb');
   });
 
-  it('GET /questions caps limit at 100', async () => {
+  it('GET /questions caps limit at 15', async () => {
     await app.inject({
       method: 'GET',
       url: '/api/aloc/questions?subject=Physics&search=Waves&limit=500',
       headers: auth,
     });
     const calledUrl = new URL(fetchMock.mock.calls[0][0]);
-    expect(calledUrl.searchParams.get('limit')).toBe('100');
+    expect(calledUrl.searchParams.get('limit')).toBe('15');
   });
 
   it('POST /sync tags concept=search, dedups, skips invalid, forwards limit', async () => {
@@ -326,17 +338,160 @@ describe('ALOC routes (mocked fetch/DB)', () => {
     });
     expect(res.statusCode).toBe(200);
     const body = JSON.parse(res.body);
-    expect(body.data).toEqual({
+    expect(body.data).toMatchObject({
       imported: 1,
       total: 4,
       skippedInvalid: 1,
       skippedDuplicates: 2,
+      skippedImage: 0,
+      skippedPassage: 0,
     });
     expect(inserted).toHaveLength(1);
-    expect(inserted[0].concept).toBe('Quadratic Equations');
+    expect(inserted[0].concept).toBe('Quadratic equations'); // canonical curriculum name
     expect(inserted[0].correctIndex).toBe(2);
     const calledUrl = new URL(fetchMock.mock.calls[0][0]);
-    expect(calledUrl.searchParams.get('search')).toBe('Quadratic Equations');
-    expect(calledUrl.searchParams.get('limit')).toBe('60');
+    expect(calledUrl.searchParams.get('search')).toBeNull();
+    expect(calledUrl.searchParams.get('limit')).toBe('15');
+    expect(calledUrl.searchParams.get('subject')).toBe('mathematics');
+  });
+});
+
+// ============================================================================
+// Station v1 verified payload shape (2026-12-14)
+// ============================================================================
+
+const v1Row = (extra: any = {}) => ({
+  id: 'q-123',
+  text: 'Which gas is evolved when dilute HCl reacts with zinc?',
+  options: { A: 'Oxygen', B: 'Hydrogen', C: 'Chlorine', D: 'Carbon dioxide' },
+  correctAnswer: 'B',
+  examType: 'jamb',
+  subject: 'chemistry',
+  year: 2023,
+  questionNumber: 7,
+  imageUrl: null,
+  metadata: {
+    topic: 'Acids, bases & salts',
+    subtopic: 'Reactions of acids',
+    difficultyScore: 2,
+    tags: ['acids'],
+  },
+  ...extra,
+});
+
+describe('Station v1 normalizer', () => {
+  it('maps slug subject/exam to app naming, metadata to concept/topic/difficulty', () => {
+    const n = normalizeAlocQuestion(v1Row());
+    expect(n).toMatchObject({
+      subject: 'Chemistry',
+      exam: 'JAMB',
+      concept: 'Acids, bases & salts',
+      conceptMapped: true,
+      topic: 'Reactions of acids',
+      difficulty: 'intermediate',
+      correctIndex: 1,
+      provenance: 'third_party_sourced',
+      sourceLabel: 'JAMB 2023 past question (ALOC)',
+      externalId: 'aloc:q-123',
+    });
+  });
+
+  it('english slug -> Use of English; subject slug mapping round-trips', () => {
+    expect(appSubjectName('english')).toBe('Use of English');
+    expect(alocSubjectSlug('Use of English')).toBe('english');
+    expect(alocSubjectSlug('Mathematics')).toBe('mathematics');
+    const n = normalizeAlocQuestion(v1Row({
+      subject: 'english',
+      text: 'Choose the option nearest in meaning to CANDID.',
+      options: { A: 'Frank', B: 'Rude', C: 'Shy', D: 'Proud' },
+      correctAnswer: 'A',
+      metadata: { topic: 'Synonyms', difficultyScore: 1 },
+    }));
+    expect(n?.subject).toBe('Use of English');
+    expect(n?.concept).toBe('Synonyms');
+    expect(n?.difficulty).toBe('beginner');
+  });
+
+  it('difficultyScore 1-5 maps onto the enum in order', () => {
+    const diffs = [1, 2, 3, 4, 5].map(
+      (score) => normalizeAlocQuestion(v1Row({
+        metadata: { topic: 'Acids, bases & salts', difficultyScore: score },
+      }))?.difficulty,
+    );
+    expect(diffs).toEqual(['beginner', 'intermediate', 'advanced', 'exam', 'challenge']);
+  });
+
+  it('unmappable metadata -> subject pool, topic preserved, never mis-mapped', () => {
+    const n = normalizeAlocQuestion(v1Row({
+      text: 'A sample question with no keyword hooks at all?',
+      metadata: { topic: 'General chemistry', subtopic: 'Miscellaneous', difficultyScore: 3 },
+    }));
+    expect(n?.concept).toBe('Chemistry');
+    expect(n?.conceptMapped).toBe(false);
+    expect(n?.topic).toBe('Miscellaneous');
+  });
+
+  it('skips image-dependent questions (imageUrl or figure reference)', () => {
+    expect(classifyAlocQuestion(v1Row({ imageUrl: 'https://x/y.png' })).skip).toBe('image');
+    expect(classifyAlocQuestion(v1Row({
+      text: 'From the diagram above, the value of x is?',
+    })).skip).toBe('image');
+  });
+
+  it('skips passage/novel-dependent and orphaned underlined-word questions', () => {
+    expect(classifyAlocQuestion(v1Row({
+      subject: 'english',
+      text: 'According to the passage, the writer believes that…',
+      metadata: { topic: 'Reading comprehension' },
+    })).skip).toBe('passage');
+    expect(classifyAlocQuestion(v1Row({
+      subject: 'english',
+      text: 'In the novel, the main character finally…',
+      metadata: { topic: 'Prescribed novel' },
+    })).skip).toBe('passage');
+    expect(classifyAlocQuestion(v1Row({
+      subject: 'english',
+      text: 'Choose the option nearest in meaning to the underlined word.',
+      metadata: { topic: 'Synonyms' },
+    })).skip).toBe('passage');
+    // Capitalised target word present -> servable.
+    const ok = classifyAlocQuestion(v1Row({
+      subject: 'english',
+      text: 'Choose the option nearest in meaning to the underlined word: he was CANDID about it.',
+      metadata: { topic: 'Synonyms' },
+    }));
+    expect(ok.question).toBeTruthy();
+  });
+
+  it('skips synthetic content, keeps historical', () => {
+    expect(classifyAlocQuestion(v1Row({ contentSource: 'synthetic' })).skip).toBe('synthetic');
+    expect(classifyAlocQuestion(v1Row({
+      metadata: { topic: 'Acids, bases & salts', contentSource: 'ai_generated' },
+    })).skip).toBe('synthetic');
+    expect(normalizeAlocQuestion(v1Row({ contentSource: 'historical' }))).toBeTruthy();
+  });
+
+  it('dedups by ALOC id within batch and against stored ids', () => {
+    const batch = normalizeAlocQuestions(
+      [v1Row(), v1Row({ text: 'A different question entirely?' }), v1Row({ id: 'q-999', text: 'Third unique question?' })],
+      {},
+      new Set(),
+      new Set(['aloc:q-999']),
+    );
+    expect(batch.questions).toHaveLength(1);
+    expect(batch.skippedDuplicates).toBe(2);
+  });
+
+  it('batch counts image/passage/synthetic skips separately', () => {
+    const batch = normalizeAlocQuestions([
+      v1Row({ id: 'a', imageUrl: 'https://x/y.png' }),
+      v1Row({ id: 'b', subject: 'english', text: 'According to the passage, why…', metadata: { topic: 'Comprehension' } }),
+      v1Row({ id: 'c', contentSource: 'synthetic' }),
+      v1Row({ id: 'd' }),
+    ]);
+    expect(batch).toMatchObject({
+      skippedImage: 1, skippedPassage: 1, skippedSynthetic: 1,
+    });
+    expect(batch.questions).toHaveLength(1);
   });
 });
