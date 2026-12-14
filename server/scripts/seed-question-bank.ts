@@ -30,16 +30,17 @@ async function main() {
   const { questions: questionsTable } = await import('../src/db/schema/index.js');
   const db = getDb();
   const existing = await db
-    .select({ questionText: questionsTable.questionText, subject: questionsTable.subject })
+    .select({ questionText: questionsTable.questionText, subject: questionsTable.subject, exam: questionsTable.exam })
     .from(questionsTable);
   const keys = new Set(
-    existing.map((r: any) => questionDedupKey(r.questionText || '', r.subject || '')),
+    existing.map((r: any) => questionDedupKey(r.questionText || '', r.subject || '', r.exam || 'JAMB')),
   );
 
   let inserted = 0;
   let skipped = 0;
   for (const q of SEED_QUESTIONS as any[]) {
-    const key = questionDedupKey(q.question_text, q.subject);
+   for (const exam of (q.exams?.length ? q.exams : ['JAMB', 'WAEC'])) {
+    const key = questionDedupKey(q.question_text, q.subject, exam);
     if (keys.has(key)) {
       skipped++;
       continue;
@@ -53,7 +54,7 @@ async function main() {
       await db.insert(questionsTable).values({
         concept: q.curriculum_concept || q.concept,
         topic: q.concept,
-        exam: 'JAMB',
+        exam,
         subject: q.subject,
         questionText: q.question_text,
         options: q.options,
@@ -67,6 +68,7 @@ async function main() {
     } catch {
       skipped++;
     }
+   }
   }
   console.log(
     `${apply ? 'Inserted' : 'Would insert'} ${inserted}, skipped ${skipped} (duplicates/errors).` +

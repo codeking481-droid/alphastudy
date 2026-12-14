@@ -13,12 +13,18 @@ import { MATHEMATICS_SEED } from './mathematics.js';
 import { PHYSICS_SEED } from './physics.js';
 import { CHEMISTRY_SEED } from './chemistry.js';
 import { ENGLISH_SEED } from './english.js';
+import { BIOLOGY_SEED } from './biology.js';
+import { ECONOMICS_SEED } from './economics.js';
+import { WAEC_GAP_SEED } from './waecGaps.js';
 
 export const SEED_QUESTIONS = [
   ...MATHEMATICS_SEED,
   ...PHYSICS_SEED,
   ...CHEMISTRY_SEED,
   ...ENGLISH_SEED,
+  ...BIOLOGY_SEED,
+  ...ECONOMICS_SEED,
+  ...WAEC_GAP_SEED,
 ];
 
 export const SEED_BANK_META = {
@@ -26,7 +32,7 @@ export const SEED_BANK_META = {
   provenance: 'authored_practice',
   source_label: 'Alpha Study original practice — not a past question',
   bySubject: Object.fromEntries(
-    ['Mathematics', 'Physics', 'Chemistry', 'Use of English'].map((s) => [
+    ['Mathematics', 'Physics', 'Chemistry', 'Use of English', 'Biology', 'Economics'].map((s) => [
       s,
       SEED_QUESTIONS.filter((q) => q.subject === s).length,
     ])
@@ -42,6 +48,9 @@ const SUBJECT_ALIASES = {
   english: 'Use of English',
   'use of english': 'Use of English',
   'english language': 'Use of English',
+  biology: 'Biology',
+  economics: 'Economics',
+  econs: 'Economics',
 };
 
 export function canonicalSeedSubject(subject) {
@@ -91,9 +100,12 @@ const DIFFICULTY_RANK = { beginner: 0, intermediate: 1, advanced: 2, exam: 3, ch
  * `verify` via validateQuestion before anything is served to a student.
  */
 /** @param {any} args */
-export function selectSeedQuestions({ subject, concept, difficulty, count } = {}) {
+export function selectSeedQuestions({ subject, concept, difficulty, count, exam } = {}) {
   const canonical = canonicalSeedSubject(subject);
   let pool = SEED_QUESTIONS;
+  // Exam filter: items without `exams` are shared original practice
+  // (both tracks); WAEC-only gap items are never served on JAMB.
+  if (exam) pool = pool.filter((q) => !q.exams || q.exams.includes(exam));
   if (canonical) pool = pool.filter((q) => q.subject === canonical);
   else if (subject) pool = []; // unknown subject: no seed coverage, say so via empty
 

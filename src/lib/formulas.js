@@ -12,7 +12,9 @@
 //     source: 'formula' | 'vocab' | 'concept' }   // flashcard source
 // `formula` may contain $...$ KaTeX (rendered by MathText).
 
-export const FORMULA_SUBJECTS = ["Mathematics", "Chemistry", "Physics", "Use of English"];
+import { BIOLOGY_SHEET, ECONOMICS_SHEET } from "./formulasBioEcon.js";
+
+export const FORMULA_SUBJECTS = ["Mathematics", "Chemistry", "Physics", "Use of English", "Biology", "Economics"];
 
 // Row shape: [id, topic, name, formula, whenToUse, trap, kind?]
 function sheet(subject, rows) {
@@ -531,6 +533,8 @@ export const FORMULA_SHEETS = {
   Chemistry: CHEMISTRY,
   Physics: PHYSICS,
   "Use of English": ENGLISH,
+  Biology: BIOLOGY_SHEET,
+  Economics: ECONOMICS_SHEET,
 };
 
 export const ALL_FORMULAS = FORMULA_SUBJECTS.flatMap((s) => FORMULA_SHEETS[s]);
@@ -575,6 +579,7 @@ export function formulaToCard(entry) {
     front,
     back: `${entry.formula}\n\nWhen to use: ${entry.whenToUse}\n\nTrap: ${entry.trap}`,
     subject: entry.subject,
+    exam: entry.exam || null,
     concept: entry.topic,
     source: entry.source,
     name: entry.name,

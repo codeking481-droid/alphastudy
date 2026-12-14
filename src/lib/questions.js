@@ -537,7 +537,7 @@ export async function fetchQuestions({
   //    (no off-concept filler); seen-exclusion and dedup still apply, and
   //    validateQuestion strips the internal verify/answer-key blocks.
   if (pool.length < requested) {
-    const seed = selectSeedQuestions({ subject, concept, difficulty });
+    const seed = selectSeedQuestions({ subject, concept, difficulty, exam });
     addToPool(shuffleQuestions(dedupQuestions(seed, { exam })), 'seed_original');
   }
 

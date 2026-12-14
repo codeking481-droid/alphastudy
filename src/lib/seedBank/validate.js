@@ -19,7 +19,7 @@
 // ============================================================================
 
 const DIFFICULTIES = ['beginner', 'intermediate', 'advanced', 'exam'];
-export const SEED_SUBJECTS = ['Mathematics', 'Physics', 'Chemistry', 'Use of English'];
+export const SEED_SUBJECTS = ['Mathematics', 'Physics', 'Chemistry', 'Use of English', 'Biology', 'Economics'];
 
 // --- tiny arithmetic evaluator (no eval): + - * / ^ ( ) sqrt() unary - ----
 export function evaluateExpr(expr) {
@@ -107,7 +107,7 @@ function normalizeOption(text) {
  * Validate a seed bank. Returns { ok, errors, stats } — never throws on bad
  * data, so callers can report every problem at once.
  */
-export function validateSeedBank(items) {
+export function validateSeedBank(items, curriculumConcepts = null) {
   const errors = [];
   const stats = { total: 0, bySubject: {}, byDifficulty: {}, numericChecked: 0, keyChecked: 0 };
   if (!Array.isArray(items)) return { ok: false, errors: ['seed bank is not an array'], stats };
@@ -122,6 +122,14 @@ export function validateSeedBank(items) {
     if (!q.id || ids.has(q.id)) fail('missing or duplicate id');
     ids.add(q.id);
     if (!SEED_SUBJECTS.includes(q.subject)) fail(`unknown subject "${q.subject}"`);
+    if (q.exams !== undefined && (!Array.isArray(q.exams) || !q.exams.length
+      || q.exams.some((e) => !['JAMB', 'WAEC'].includes(e)))) {
+      fail(`bad exams tag ${JSON.stringify(q.exams)}`);
+    }
+    if (curriculumConcepts && q.curriculum_concept
+      && !curriculumConcepts.has(`${q.subject}::${q.curriculum_concept}`)) {
+      fail(`curriculum_concept "${q.curriculum_concept}" not in ${q.subject} curriculum`);
+    }
     stats.bySubject[q.subject] = (stats.bySubject[q.subject] || 0) + 1;
     if (!DIFFICULTIES.includes(q.difficulty)) fail(`unknown difficulty "${q.difficulty}"`);
     stats.byDifficulty[q.difficulty] = (stats.byDifficulty[q.difficulty] || 0) + 1;

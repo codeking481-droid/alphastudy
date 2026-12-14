@@ -142,6 +142,7 @@ async function main() {
     .select({
       questionText: questionsTable.questionText,
       subject: questionsTable.subject,
+      exam: questionsTable.exam,
       externalId: questionsTable.externalId,
       provenance: questionsTable.provenance,
     })
@@ -150,7 +151,7 @@ async function main() {
   const existingExternalIds = new Set<string>();
   const alreadyImportedPerSubject: Record<string, number> = {};
   for (const r of existing as any[]) {
-    existingKeys.add(questionDedupKey(r.questionText || '', r.subject || ''));
+    existingKeys.add(questionDedupKey(r.questionText || '', r.subject || '', r.exam || 'JAMB'));
     if (r.externalId) existingExternalIds.add(r.externalId);
     if (r.provenance === 'third_party_sourced' && r.subject) {
       alreadyImportedPerSubject[r.subject] =

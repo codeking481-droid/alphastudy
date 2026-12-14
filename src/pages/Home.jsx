@@ -15,9 +15,11 @@ import ChallengeCard from "@/components/alpha/ChallengeCard";
 import LeagueCard from "@/components/alpha/LeagueCard";
 import ShareReportCard from "@/components/alpha/ShareReportCard";
 import A11yToggle from "@/components/alpha/A11yToggle";
+import SyllabusJourney from "@/components/alpha/SyllabusJourney";
 import { mockTrendFromHistory } from "@/lib/readiness";
 import { loadMockHistory } from "@/lib/mockExam";
-import { loadStudySettings } from "@/lib/studyPlan";
+import { loadStudySettings, saveStudySettings } from "@/lib/studyPlan";
+import { journeyNextStep } from "@/lib/journey";
 import { nextActionStep, oneMoreLabel } from "@/lib/vision";
 import { celebrate, shouldCelebrateSession, studyXp, levelUpBetween } from "@/lib/fun";
 import ChatInput from "@/components/alpha/ChatInput";
@@ -90,7 +92,7 @@ function makeMsg(role, content, extra = {}) {
 // Explicit user override: the deterministic gates (diagnostic-first,
 // overdue-review-first) yield to these phrases in chat.
 const OVERRIDE_RE = /\b(skip (the )?(diagnostic|review)|ignore (the )?review|new topic anyway|just teach|free chat|skip it|not now)\b/i;
-const STUDY_INTENT_RE = /\b(jamb|waec|neco|maths?|mathematics|physics|chemistry|english|biology|study|learn|prepare|quiz|practice|exam|teach|topic|lesson|start|continue|next)\b/i;
+const STUDY_INTENT_RE = /\b(jamb|waec|neco|maths?|mathematics|physics|chemistry|english|biology|economics|study|learn|prepare|quiz|practice|exam|teach|topic|lesson|start|continue|next|journey|syllabus)\b/i;
 
 function detectSubject(text) {
   const t = String(text || "").toLowerCase();
@@ -155,9 +157,9 @@ function speedDrillAction(records) {
   };
 }
 
-function flashcardsAction(records, mistakes) {
+function flashcardsAction(records, mistakes, track = "JAMB") {
   return {
-    type: "portal", portal: "flashcards", exam: "JAMB",
+    type: "portal", portal: "flashcards", exam: track,
     records, mistakes, examDate: loadStudySettings().examDate || undefined,
     title: "Flashcards", cta: "Review cards",
   };
@@ -177,22 +179,31 @@ function lessonAction(exam, subject, concept, title) {
 // concept starts with its lesson.
 function stepAction(step, seenQuestions = []) {
   if (!step?.concept) return null;
-  if (step.kind === "learn") {
+  if (step.kind === "learn" || step.kind === "lesson") {
     return {
       ...lessonAction(step.exam, step.subject, step.concept),
-      cta: oneMoreLabel(step),
+      journey: step.journey || null,
+      cta: step.journey ? `Start lesson — ${step.concept}` : oneMoreLabel(step),
     };
   }
-  const portal = step.kind === "review" ? "review" : "practice";
+  const portal = step.kind === "review" ? "review"
+    : step.kind === "mastery_check" ? "mastery_check" : "practice";
   return {
     type: "portal", portal,
     concept: step.concept, subject: step.subject, exam: step.exam || "JAMB",
-    question_count: 8, difficulty: "intermediate", assessmentMode: portal,
+    journey: step.journey || null,
+    question_count: portal === "mastery_check" ? 20 : 8,
+    difficulty: portal === "mastery_check" ? "advanced" : "intermediate",
+    assessmentMode: portal,
     seenQuestions,
-    title: step.kind === "review"
-      ? `Review — ${step.concept}${step.overdueDays ? ` (${step.overdueDays}d overdue)` : ""}`
-      : `Practice — ${step.concept} (weakest right now)`,
-    cta: oneMoreLabel(step),
+    title: portal === "mastery_check"
+      ? `Mastery check — ${step.concept} (20 questions, no hints)`
+      : step.kind === "review"
+        ? `Review — ${step.concept}${step.overdueDays ? ` (${step.overdueDays}d overdue)` : ""}`
+        : `Practice — ${step.concept}`,
+    cta: step.journey
+      ? `${portal === "mastery_check" ? "Prove it" : "Start"} — ${step.concept}`
+      : oneMoreLabel(step),
   };
 }
 
@@ -256,7 +267,22 @@ export default function Home() {
   const [dueReviews, setDueReviews] = useState([]);
   const [learningRecords, setLearningRecords] = useState([]);
   const [learningMistakes, setLearningMistakes] = useState([]);
-  const [toolbox, setToolbox] = useState(null); // plan|cards|mistakes|map|challenge|league|share|reading
+  const [toolbox, setToolbox] = useState(null); // journey|plan|mistakes|map|challenge|league|share|reading
+  const [track, setTrack] = useState(() => loadStudySettings().track || "JAMB");
+  const [journeySubject, setJourneySubject] = useState(() => loadStudySettings().journeySubject || null);
+  const changeTrack = (next) => {
+    const clean = next === "WAEC" ? "WAEC" : "JAMB";
+    setTrack(clean);
+    const settings = loadStudySettings();
+    saveStudySettings({ ...settings, track: clean,
+      subjects: clean === "WAEC"
+        ? ["Use of English", "Mathematics", "Physics", "Chemistry", "Biology", "Economics"]
+        : settings.subjects });
+  };
+  const changeJourneySubject = (subject) => {
+    setJourneySubject(subject);
+    saveStudySettings({ ...loadStudySettings(), track, journeySubject: subject });
+  };
   const [activeMission, setActiveMission] = useState(null);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [savedNoteKeys, setSavedNoteKeys] = useState(() => new Set());
@@ -312,7 +338,7 @@ export default function Home() {
       if (list.length === 0) {
         // New student: diagnostic first, before free chat. They can override
         // in chat ("skip diagnostic") or pick another subject.
-        const action = diagnosticAction("Mathematics", "JAMB", state.records);
+        const action = diagnosticAction("Mathematics", loadStudySettings().track || "JAMB", state.records);
         const greeting = makeMsg("alpha",
           "Hi, I'm **Alpha** — your personal learning orchestrator. 🌟\n\nBefore we start teaching, I need to see where you actually are. This **Mathematics diagnostic** samples every topic — a few questions per concept — so we build your path from evidence, not guessing.\n\nPreparing for a different subject first? Just say so (e.g. *\"Physics\"*). Want to skip it? Say *\"skip diagnostic\"*.",
           { action });
@@ -332,7 +358,7 @@ export default function Home() {
             const step = deterministicNextStep(state.records);
             const forced = step && step.reason === "overdue_weak" ? reviewAction(step) : null;
             const diag = !forced && state.records.length === 0
-              ? diagnosticAction("Mathematics", "JAMB", state.records) : null;
+              ? diagnosticAction("Mathematics", loadStudySettings().track || "JAMB", state.records) : null;
             try {
               const res = await welcomeBack({
                 history: list.slice(-10).map((m) => ({ role: m.role, content: m.content })),
@@ -392,8 +418,11 @@ export default function Home() {
         return;
       }
       const subject = detectSubject(text);
-      if (subject && needsDiagnostic(learningRecords, "JAMB", subject)) {
-        const action = diagnosticAction(subject, "JAMB", learningRecords);
+      const msgTrack = /\bwaec\b/i.test(text) ? "WAEC"
+        : /\bjamb\b/i.test(text) ? "JAMB" : track;
+      if (msgTrack !== track) changeTrack(msgTrack);
+      if (subject && needsDiagnostic(learningRecords, msgTrack, subject)) {
+        const action = diagnosticAction(subject, msgTrack, learningRecords);
         if (action) {
           await pushAlpha(
             `New subject — let's diagnose first. This **${subject} diagnostic** samples every topic so your path starts from evidence. Say *"skip diagnostic"* to go straight to chat.`,
@@ -481,10 +510,11 @@ export default function Home() {
   // funnel through the same portal actions as the mission loop.
   const launchStep = (step) => {
     if (!step) return;
-    if (step.kind === "flashcards") { handleAction(flashcardsAction(learningRecords, learningMistakes)); return; }
+    if (step.kind === "flashcards") { handleAction(flashcardsAction(learningRecords, learningMistakes, step.exam || track)); return; }
     if (step.kind === "speed" || step.challenge) {
       handleAction({
         ...speedDrillAction(learningRecords),
+        exam: step.exam || track,
         subject: step.subject, concept: step.concept,
         question_count: step.challenge?.count || step.question_count || 10,
         challenge: step.challenge || null,
@@ -679,6 +709,21 @@ export default function Home() {
       }
     }
 
+    // 2b) Journey chaining: lesson -> practice -> mastery check -> next
+    // syllabus node, deterministic (no AI needed, no dead end).
+    if (!result.aborted && cfg.journey) {
+      const nextStep = journeyNextStep({ cfg, result, records: learningRecords });
+      if (nextStep) {
+        const nextAction = stepAction(nextStep, seenQuestionsOf(learningRecords));
+        await pushAlpha(
+          result.learned
+            ? `Lesson done on **${cfg.concept}**. Now prove it sticks — practice is next on your ${cfg.journey.exam} journey.`
+            : `**${sessionLabel}**: ${result.score}%. Your ${cfg.journey.exam} journey continues — next is **${nextStep.concept}**. One topic at a time, no skipping foundations.`,
+          { action: nextAction, report: evidence });
+        return;
+      }
+    }
+
     // 3) Deterministic forcing: failure → repair (prerequisite first);
     // overdue weak elsewhere → review before new content. No AI needed.
     if (!result.aborted && !result.learned && (result.score ?? 100) < 50 && cfg.concept && result.total > 0) {
@@ -865,7 +910,7 @@ export default function Home() {
   const handleNewChat = () => {
     if (confirm('Start a new chat? Current conversation will be kept in history.')) {
       localStorage.setItem(STORAGE_KEY, JSON.stringify([]));
-      setMessages([makeMsg("alpha", "Hi, I'm **Alpha** — your personal learning orchestrator. 🌟\n\nAlpha Study is built for **JAMB (UTME)** first — tell me your subjects (Use of English plus three others) or just say *\"help me prepare for JAMB\"* and I'll take it from here. (WAEC/NECO support is not here yet — I won't pretend otherwise.)")]);
+      setMessages([makeMsg("alpha", "Hi, I'm **Alpha** — your personal learning orchestrator. 🌟\n\nAlpha Study covers **JAMB (UTME)** and the **WAEC** syllabus journey (English, Maths, Physics, Chemistry, Biology, Economics). Tell me your exam and subjects, or open the 🧭 Journey tab and resume topic by topic. WAEC v1 is lessons + objective practice + theory/practical prep — no grade prediction or WAEC mock yet.")]);
       setHistoryOpen(false);
     }
   };
@@ -946,14 +991,14 @@ export default function Home() {
             </Badge>
           )}
           <button className="h-8 px-2 inline-flex items-center rounded-md text-sm hover:bg-accent transition" title="Flashcards — recall practice + formula sheets"
-            onClick={() => handleAction(flashcardsAction(learningRecords, learningMistakes))}>
+            onClick={() => handleAction(flashcardsAction(learningRecords, learningMistakes, track))}>
             <Layers className="w-4 h-4" /><span className="hidden sm:inline ml-1">Cards</span>
           </button>
-          <button className="h-8 px-2 inline-flex items-center rounded-md text-sm hover:bg-accent transition" title="Speed drill — train at real UTME pace"
-            onClick={() => handleAction(speedDrillAction(learningRecords))}>
+          <button className="h-8 px-2 inline-flex items-center rounded-md text-sm hover:bg-accent transition" title="Speed drill — timed objective practice"
+            onClick={() => handleAction({ ...speedDrillAction(learningRecords), exam: track })}>
             <Gauge className="w-4 h-4" /><span className="hidden sm:inline ml-1">Drill</span>
           </button>
-          <button className="h-8 px-2 inline-flex items-center rounded-md text-sm hover:bg-accent transition" title="Full CBT mock — 180 questions, 120 minutes, /400"
+          <button className="h-8 px-2 inline-flex items-center rounded-md text-sm hover:bg-accent transition" title="Full JAMB CBT mock — 180 questions, 120 minutes, /400 (WAEC mock not available yet)"
             onClick={() => handleAction(mockExamAction(learningRecords))}>
             <Timer className="w-4 h-4" /><span className="hidden sm:inline ml-1">Mock</span>
           </button>
@@ -984,7 +1029,7 @@ export default function Home() {
         <div className="shrink-0 border-b bg-background">
           <div className="max-w-3xl mx-auto px-3 sm:px-4 py-2">
             <div className="flex gap-1.5 overflow-x-auto pb-1" role="tablist" aria-label="Study toolbox">
-              {[["plan","📅 Plan"],["mistakes","📓 Mistakes"],["map","🗺️ Mastery map"],["challenge","⚔️ Challenge"],["league","🏆 League"],["share","👨‍👩‍👧 Share"],["reading","🔤 Reading"]].map(([id,label]) => (
+              {[["journey","🧭 Journey"],["plan","📅 Plan"],["mistakes","📓 Mistakes"],["map","🗺️ Mastery map"],["challenge","⚔️ Challenge"],["league","🏆 League"],["share","👨‍👩‍👧 Share"],["reading","🔤 Reading"]].map(([id,label]) => (
                 <button key={id} type="button" role="tab" aria-selected={toolbox===id}
                   onClick={() => setToolbox(toolbox===id ? null : id)}
                   className={`shrink-0 text-xs font-semibold px-3 min-h-9 rounded-full border transition ${toolbox===id ? "bg-indigo-600 text-white border-indigo-600" : "bg-card hover:bg-accent"}`}>
@@ -994,10 +1039,11 @@ export default function Home() {
             </div>
             {toolbox && (
               <div className="max-h-[46dvh] overflow-y-auto py-2 space-y-3">
+                {toolbox === "journey" && <SyllabusJourney records={learningRecords} track={track} onTrackChange={changeTrack} subject={journeySubject} onSubjectChange={changeJourneySubject} onLaunchStep={launchStep} />}
                 {toolbox === "plan" && <StudyPlanCard records={learningRecords} dueReviews={dueReviews} mistakes={learningMistakes} onLaunchStep={launchStep} />}
                 {toolbox === "mistakes" && <MistakeBook mistakes={learningMistakes} onRetry={launchStep} />}
-                {toolbox === "map" && <MasteryHeatmap records={learningRecords} onLaunchStep={launchStep} />}
-                {toolbox === "challenge" && <ChallengeCard records={learningRecords} onLaunchStep={launchStep} challengerName={user?.email?.split("@")[0]} />}
+                {toolbox === "map" && <MasteryHeatmap records={learningRecords} exam={track} onLaunchStep={launchStep} />}
+                {toolbox === "challenge" && <ChallengeCard records={learningRecords} exam={track} onLaunchStep={launchStep} challengerName={user?.email?.split("@")[0]} />}
                 {toolbox === "league" && <LeagueCard />}
                 {toolbox === "share" && <ShareReportCard records={learningRecords} name={user?.email?.split("@")[0]} mockTrend={mockTrendFromHistory(loadMockHistory())} />}
                 {toolbox === "reading" && <A11yToggle />}

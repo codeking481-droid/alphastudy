@@ -37,6 +37,12 @@ const guides = [
   ['/jamb-chemistry.html', 'JAMB Chemistry — Topics, Past Questions & How to Master Them'],
   ['/jamb-physics.html', 'JAMB Physics — Topics, Past Questions & How to Master Them'],
   ['/jamb-use-of-english.html', 'JAMB Use of English — 60 Questions: How to Score High'],
+  ['/jamb-biology.html', 'JAMB Biology — Topics, Practice & How to Master Them'],
+  ['/jamb-economics.html', 'JAMB Economics — Topics, Practice & How to Master Them'],
+  ['/waec-syllabus.html', 'WAEC Syllabus — Guided Journey for 6 Subjects'],
+  ['/waec-cbt-practice.html', 'WAEC Objective Practice — Timed Questions & Theory Prep'],
+  ['/waec-biology.html', 'WAEC Biology — Syllabus Journey, Practical Prep & Practice'],
+  ['/waec-economics.html', 'WAEC Economics — Syllabus Journey, Data Response & Practice'],
 ];
 
 function page({ path, title, description, h1, body, faq }) {
@@ -68,9 +74,9 @@ ${faqLd}
 </head>
 <body>
 <header><div class="wrap">
-<p class="brand"><a href="/">α Alpha Study</a> · Free JAMB preparation</p>
+<p class="brand"><a href="/">α Alpha Study</a> · Free JAMB & WAEC preparation</p>
 <h1>${h1}</h1>
-<p>Real past questions · AI tutor · CBT mocks scored /400 · flashcards · daily plan</p>
+<p>JAMB past questions & CBT mocks /400 · WAEC syllabus journey · AI tutor · flashcards · daily plan</p>
 <a class="cta" href="/register">Start free — no payment</a>
 </div></header>
 <main><div class="wrap">
@@ -81,10 +87,10 @@ ${body}
 <a class="cta" href="/register">Create free account</a>
 <p class="muted">Works on low-end Android. Installable. Your progress is saved.</p>
 </div>
-<h2>More JAMB guides</h2>
+<h2>More JAMB & WAEC guides</h2>
 <nav class="guides">${nav}</nav>
 </div></main>
-<footer><div class="wrap">Alpha Study — free JAMB (UTME) preparation for Nigerian students. Aiming high takes honest work; we give you the system, you bring the consistency. <a href="/">alphastudy.is-pro.dev</a></div></footer>
+<footer><div class="wrap">Alpha Study — free JAMB (UTME) and WAEC preparation for Nigerian students. Aiming high takes honest work; we give you the system, you bring the consistency. <a href="/">alphastudy.is-pro.dev</a></div></footer>
 </body>
 </html>
 `;
@@ -331,6 +337,136 @@ pages.push(
 <p>You may request deletion of your account and learning data at any time through the app. Deleting your account removes your progress records from our database.</p>
 <h2>Cookies and local storage</h2>
 <p>We use browser local storage to keep you signed in and to cache your progress for offline use. We do not use advertising trackers.</p>`,
+  },
+);
+
+pages.push(
+  {
+    path: '/waec-syllabus.html',
+    title: 'WAEC Syllabus — Guided Journey for English, Maths, Physics, Chemistry, Biology & Economics',
+    description: 'Study the full WAEC (WASSCE) syllabus topic by topic in order: English Language, General Mathematics, Physics, Chemistry, Biology and Economics — lessons, objective practice and theory/practical preparation, free on Alpha Study.',
+    h1: 'WAEC Syllabus — Every Topic, In Order, With a Guide',
+    faq: [
+      ['Which WAEC subjects does Alpha Study cover?', 'English Language, General Mathematics, Physics, Chemistry, Biology and Economics, each as an ordered syllabus journey from foundation level.'],
+      ['Does Alpha Study predict WAEC grades?', 'No. We show honest progress — topics started, proficient and mastered — and never promise A1 or any grade.'],
+      ['Does it include WAEC past questions or a WAEC mock?', 'Not yet, and we say so plainly. WAEC v1 is the syllabus journey, lessons, original objective practice and theory/practical preparation.'],
+    ],
+    body: `
+<p>WAEC rewards coverage: essay, comprehension and summary in English; drawn construction and loci in General Mathematics; practical papers in Physics, Chemistry and Biology; data-response essays in Economics. Alpha Study's <strong>WAEC track</strong> lays the whole syllabus out topic by topic, in order, so you always know what comes next and what is still locked behind a foundation you have not built yet.</p>
+<h2>The six WAEC journeys</h2>
+<ul>
+<li><strong>English Language</strong> — lexis and structure, essay writing (letter, speech, narrative, argument, report, article), comprehension, summary technique and Test of Orals depth.</li>
+<li><strong>General Mathematics</strong> — number, algebra, mensuration, geometry, construction and loci, longitude and latitude, trigonometry, statistics, vectors and introductory calculus, plus theory-paper shown-working technique.</li>
+<li><strong>Physics</strong> — mechanics, heat, waves, fields, atomic physics, plus practical preparation: pendulum, graph plotting, optics bench and circuits.</li>
+<li><strong>Chemistry</strong> — physical, organic and Nigeria Section C inorganic depth, plus practical preparation: titrations, qualitative analysis and functional-group tests.</li>
+<li><strong>Biology</strong> — cell, systems, ecology, genetics and evolution, Nigeria Section C habitats and agriculture, plus specimen, drawing and fieldwork practical preparation.</li>
+<li><strong>Economics</strong> — price theory, production, markets, national income, money, public finance, ECOWAS and West African institutions, plus data-response essay technique.</li>
+</ul>
+<h2>How the journey works</h2>
+<ol>
+<li>Pick WAEC in the Journey tab and choose a subject.</li>
+<li>Topics unlock in syllabus order as prerequisites reach the bar — no skipping foundations.</li>
+<li>Each topic chains lesson → practice → mastery check, and Resume always returns you to where you stopped.</li>
+<li>Progress is honest: started, proficient-or-better and mastered percentages over every topic in the subject.</li>
+</ol>
+<p>Switching between JAMB and WAEC tracks keeps evidence separate, so neither score is inflated by the other.</p>`,
+  },
+  {
+    path: '/waec-cbt-practice.html',
+    title: 'WAEC Objective Practice — Timed Questions, Lessons & Theory/Practical Prep',
+    description: 'Practise WAEC objective questions with original practice sets, AI lessons, flashcards and theory/practical preparation for English, Maths, Physics, Chemistry, Biology and Economics. Honest scope: no WAEC mock or past-question claims yet.',
+    h1: 'WAEC Practice — Objective Questions Plus Theory & Practical Prep',
+    faq: [
+      ['Is this a WAEC mock exam?', 'No. WAEC papers mix objective, theory and practical, so a fake MCQ-only mock would mislead you. We offer timed objective practice plus theory/practical preparation, and label it exactly that.'],
+      ['Are the questions WAEC past questions?', 'No. WAEC practice questions on Alpha Study are original practice, labelled as such. JAMB past questions are labelled separately by year.'],
+    ],
+    body: `
+<p>WAEC objective papers are only part of your grade — theory and practical papers carry heavy marks. Training only MCQs and calling it WAEC preparation would be dishonest, so Alpha Study splits the work properly.</p>
+<h2>What you practise here</h2>
+<ul>
+<li><strong>Timed objective practice</strong> per topic, with explanations and mistake tracking.</li>
+<li><strong>Theory preparation</strong>: essay structure and marking points in English and Economics, shown-working technique in Mathematics, definitions and derivations in Physics and Chemistry.</li>
+<li><strong>Practical preparation</strong>: titration technique, qualitative analysis, specimen identification, biological drawing, pendulum and circuit experiments — the skills and precautions examiners reward.</li>
+<li><strong>Flashcards</strong> for facts, formulas and definitions across all six subjects.</li>
+</ul>
+<h2>How to prepare for the real papers</h2>
+<ul>
+<li>Cover the syllabus in order first; objective speed means little with topic holes.</li>
+<li>Practise writing: one essay or theory answer weekly, timed, with marking-point structure.</li>
+<li>Rehearse practical routines on paper — apparatus, readings table, graph, precautions — before the lab.</li>
+</ul>`,
+  },
+  {
+    path: '/waec-biology.html',
+    title: 'WAEC Biology — Syllabus Journey, Practical Prep & Objective Practice',
+    description: 'WAEC Biology preparation: full syllabus journey from cell biology to ecology, genetics and Nigeria Section C, with practical preparation, flashcards and original objective practice. Free on Alpha Study.',
+    h1: 'WAEC Biology — From Cell to Ecosystem, Topic by Topic',
+    body: `
+<p>WAEC Biology spans classification, cell biology, support and transport, respiration, excretion, coordination, reproduction, nutrition, ecology, microorganisms, heredity and evolution — plus Nigeria Section C depth on habitats, nutrient cycles, agriculture and disease, and a practical paper testing specimens, drawing and experiments.</p>
+<h2>How Alpha Study teaches it</h2>
+<ul>
+<li>An ordered journey of 79 topics from foundation level, unlocking as prerequisites are proven.</li>
+<li>Lessons with analogy and trap warnings, then objective practice and mastery checks.</li>
+<li>Practical preparation: specimen identification, biological drawing, food tests, quadrat sampling, microscopy and osmosis experiments.</li>
+<li>Fact flashcards for definitions, cycles and comparisons examiners love.</li>
+</ul>
+<h2>High-yield habits</h2>
+<ul>
+<li>Draw and label diagrams from memory — heart, nephron, eye, flower.</li>
+<li>Learn cycles as flows: nitrogen, carbon, water.</li>
+<li>For genetics, always show the cross; method marks exist in theory too.</li>
+</ul>`,
+  },
+  {
+    path: '/waec-economics.html',
+    title: 'WAEC Economics — Syllabus Journey, Data Response & Objective Practice',
+    description: 'WAEC Economics preparation: demand and supply, markets, national income, money, public finance, ECOWAS and West African resources — with data-response technique, flashcards and original objective practice. Free on Alpha Study.',
+    h1: 'WAEC Economics — Price Theory to ECOWAS, In Order',
+    body: `
+<p>WAEC Economics moves from scarcity and price theory through production, markets, business organisations, agriculture and industry, to national income, money and inflation, public finance, development, international trade, ECOWAS and the natural resources of West Africa. Paper 2 rewards data-response and essay structure as much as knowledge.</p>
+<h2>How Alpha Study teaches it</h2>
+<ul>
+<li>An ordered journey of 57 topics from foundation level.</li>
+<li>Graph and calculation drills for demand, supply, elasticity, cost and revenue.</li>
+<li>Data-response technique: read headings and units, quote figures, then explain.</li>
+<li>Essay structure for Nigerian and West African institution topics.</li>
+</ul>
+<h2>High-yield habits</h2>
+<ul>
+<li>Draw demand/supply shifts, not movements, when non-price factors change.</li>
+<li>Define, explain, example — the three-part shape of a marking-point paragraph.</li>
+<li>Keep Nigerian examples ready: petroleum, agriculture, ECOWAS trade.</li>
+</ul>`,
+  },
+  {
+    path: '/jamb-biology.html',
+    title: 'JAMB Biology — Topics, Practice & How to Master Them',
+    description: 'JAMB Biology preparation: full topic journey from cell biology to genetics and ecology, original practice questions with answers, fact flashcards and AI lessons from foundation level. Free on Alpha Study.',
+    h1: 'JAMB Biology — Facts Organised Into a System',
+    body: `
+<p>JAMB Biology is wide but shallow-per-topic: cell biology, systems, ecology, genetics and evolution, tested as fast recognition. Students win by organising facts into comparisons and cycles, not by reading the textbook cover to cover.</p>
+<h2>How Alpha Study teaches it</h2>
+<ul>
+<li>A 64-topic JAMB journey from foundation level, in syllabus order.</li>
+<li>Original practice questions with explanations and mistake tracking.</li>
+<li>Fact flashcards with spaced repetition for definitions and diagrams.</li>
+<li>Honest mastery bars: proficient and mastered mean proven across sessions.</li>
+</ul>`,
+  },
+  {
+    path: '/jamb-economics.html',
+    title: 'JAMB Economics — Topics, Practice & How to Master Them',
+    description: 'JAMB Economics preparation: demand and supply, elasticity, markets, national income, money and international trade — original practice questions, formula flashcards and AI lessons. Free on Alpha Study.',
+    h1: 'JAMB Economics — Graphs, Calculations and Nigerian Examples',
+    body: `
+<p>JAMB Economics mixes definitions, graph reading and small calculations: equilibrium price, elasticity, cost and revenue, national income. Method recognition speed decides the score.</p>
+<h2>How Alpha Study teaches it</h2>
+<ul>
+<li>A 53-topic JAMB journey from foundation level, in syllabus order.</li>
+<li>Original practice questions, including algebraic equilibrium and elasticity.</li>
+<li>Formula and definition flashcards with spaced repetition.</li>
+<li>Mistake classification so graph-shift errors stop repeating.</li>
+</ul>`,
   },
 );
 

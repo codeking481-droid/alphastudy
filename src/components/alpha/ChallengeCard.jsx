@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from "react";
 import { Timer, Swords, Share2, Check, Trophy } from "lucide-react";
-import { FOCUS_SUBJECTS } from "@/lib/curriculum";
+import { subjectsForExam } from "@/lib/curriculum";
 import {
   SPRINT_SECONDS, SPRINT_QUESTIONS, sprintStep, loadBests,
   encodeChallengeLink, parseChallengeFromLocation,
@@ -30,9 +30,10 @@ async function shareOrCopy({ title, text, url }) {
  * a banner here (parse-on-load); the link carries no personal data.
  *
  * @param {{ records?: any[], onLaunchStep: (step: any) => void,
- *           challengerName?: string }} props
+ *           challengerName?: string, exam?: string }} props
  */
-export default function ChallengeCard({ records = [], onLaunchStep, challengerName = null }) {
+export default function ChallengeCard({ records = [], onLaunchStep, challengerName = null, exam = "JAMB" }) {
+  const subjects = subjectsForExam(exam);
   const incoming = useMemo(
     () => (typeof window !== "undefined" ? parseChallengeFromLocation(window.location) : null),
     [],
@@ -44,7 +45,7 @@ export default function ChallengeCard({ records = [], onLaunchStep, challengerNa
   const best = bests[subject] || null;
   const launch = (challenge = null) => {
     if (typeof onLaunchStep !== "function") return;
-    onLaunchStep(sprintStep({ subject, records, challenge }));
+    onLaunchStep(sprintStep({ subject, records, challenge, exam }));
   };
 
   const createChallenge = async () => {
@@ -94,7 +95,7 @@ export default function ChallengeCard({ records = [], onLaunchStep, challengerNa
       )}
 
       <div className="flex flex-wrap gap-1.5 mt-2" aria-label="Sprint subject">
-        {FOCUS_SUBJECTS.map((s) => {
+        {subjects.map((s) => {
           const theme = subjectTheme(s);
           const active = s === subject;
           return (

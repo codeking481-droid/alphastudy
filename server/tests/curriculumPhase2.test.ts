@@ -85,15 +85,17 @@ describe('Curriculum integrity & counts', () => {
     expect(pairs.has('Physics->Chemistry')).toBe(true);
   });
 
-  it('Literature name mismatch fixed; WAEC/NECO not advertised', async () => {
+  it('Literature name mismatch fixed; WAEC advertised honestly, NECO not', async () => {
     const { getConceptsForSubject, getSubjectsForExam, EXAMS } =
       await import('../../src/lib/curriculum.js');
     expect(getConceptsForSubject('JAMB', 'Literature').length).toBeGreaterThan(0);
     expect(getConceptsForSubject('JAMB', 'Literature in English').length)
       .toBe(getConceptsForSubject('JAMB', 'Literature').length);
-    expect(getSubjectsForExam('WAEC')).toEqual([]);
+    expect(getSubjectsForExam('WAEC')).toEqual(
+      ['Use of English', 'Mathematics', 'Physics', 'Chemistry', 'Biology', 'Economics']);
     expect(getSubjectsForExam('NECO')).toEqual([]);
-    expect(EXAMS.WAEC.supported).toBe(false);
+    expect(EXAMS.WAEC.supported).toBe(true);
+    expect(EXAMS.WAEC.supportNote).toMatch(/No grade prediction/);
     expect(EXAMS.NECO.curriculumAvailable).toBe(false);
     expect(getSubjectsForExam('JAMB')).toContain('Mathematics');
   });
@@ -303,13 +305,17 @@ describe('Server curriculum sync & API', () => {
     });
     afterEach(async () => { await app.close(); });
 
-    it('exams endpoint reports WAEC/NECO unsupported with no subjects', async () => {
+    it('exams endpoint reports WAEC supported with 6 subjects, NECO unsupported', async () => {
       const res = await get('/api/curriculum/exams');
       expect(res.statusCode).toBe(200);
       const exams = JSON.parse(res.body).data;
       const waec = exams.find((e: any) => e.code === 'WAEC');
-      expect(waec.supported).toBe(false);
-      expect(waec.subjects).toEqual([]);
+      expect(waec.supported).toBe(true);
+      expect(waec.subjects).toHaveLength(6);
+      expect(waec.conceptCount).toBeGreaterThanOrEqual(470);
+      const neco = exams.find((e: any) => e.code === 'NECO');
+      expect(neco.supported).toBe(false);
+      expect(neco.subjects).toEqual([]);
       const jamb = exams.find((e: any) => e.code === 'JAMB');
       expect(jamb.focusConceptCount).toBeGreaterThanOrEqual(300);
     });

@@ -27,9 +27,15 @@ import { MATHEMATICS_TOPICS } from './curriculum/mathematics.js';
 import { PHYSICS_TOPICS } from './curriculum/physics.js';
 import { CHEMISTRY_TOPICS } from './curriculum/chemistry.js';
 import { ENGLISH_TOPICS } from './curriculum/english.js';
+import { BIOLOGY_TOPICS } from './curriculum/biology.js';
+import { ECONOMICS_TOPICS } from './curriculum/economics.js';
+import { WAEC_GAP_TOPICS } from './curriculum/waecGaps.js';
 
-export const CURRICULUM_VERSION = 'phase2-2026-12-14';
+export const CURRICULUM_VERSION = 'waec-v1-2026-12-14';
 export const FOCUS_SUBJECTS = ['Use of English', 'Mathematics', 'Physics', 'Chemistry'];
+// Subjects with a full guided journey on both tracks.
+export const SUPPORTED_SUBJECTS = [...FOCUS_SUBJECTS, 'Biology', 'Economics'];
+export const WAEC_SUBJECTS = ['Use of English', 'Mathematics', 'Physics', 'Chemistry', 'Biology', 'Economics'];
 
 const GRADE_SCALE = [
   { grade: 'A1', minPercent: 75, description: 'Excellent' },
@@ -84,20 +90,20 @@ export const EXAMS = {
       { label: '398', minScore: 398, description: 'Exact 398 target — ~99.5 per subject, roughly 1-2 wrong answers in 180' },
     ],
   },
-  // WAEC/NECO honesty (audit §2): these exams have ZERO curriculum in the
-  // app, so they are marked unsupported and list no subjects. Grade-scale
-  // metadata is retained only so grade lookups keep working; nothing here
-  // should be presented to students as an offered exam until real WAEC/
-  // NECO curriculum exists. (UI copy that still offers them must change —
-  // flagged in the Phase 2 report.)
+  // WAEC v1 honesty: full syllabus journey + lessons + objective
+  // practice + theory/practical PREPARATION. No WAEC grade prediction,
+  // no WAEC mock exam and no past-question claim until a verified WAEC
+  // question source and theory marking exist.
   WAEC: {
     code: 'WAEC',
-    supported: false,
-    supportNote: 'Not yet supported — Alpha Study is JAMB-first. No WAEC curriculum, diagnostic or grade prediction yet.',
+    supported: true,
+    supportNote: 'WAEC track: guided syllabus journey, lessons, objective practice and theory/practical preparation. No grade prediction, mock exam or past-question claim yet.',
     name: 'West African Examinations Council',
     type: 'secondary_completion',
-    curriculumAvailable: false,
-    subjects: [],
+    curriculumAvailable: true,
+    subjects: WAEC_SUBJECTS,
+    focusSubjects: WAEC_SUBJECTS,
+    subjectLabels: { 'Use of English': 'English Language', Mathematics: 'General Mathematics' },
     questionFormat: 'mixed',
     durationMinutes: 180,
     gradeScale: GRADE_SCALE,
@@ -105,7 +111,7 @@ export const EXAMS = {
   NECO: {
     code: 'NECO',
     supported: false,
-    supportNote: 'Not yet supported — Alpha Study is JAMB-first. No NECO curriculum, diagnostic or grade prediction yet.',
+    supportNote: 'Not yet supported — no NECO curriculum or grade prediction yet. JAMB and WAEC tracks are available.',
     name: 'National Examinations Council',
     type: 'secondary_completion',
     curriculumAvailable: false,
@@ -149,6 +155,7 @@ function legacyTopics(prefix, topics) {
   return topics.map(([name, concepts]) => ({
     name,
     tier: 'jamb',
+    exams: ['JAMB'],
     concepts: concepts.map(([conceptName, prereqNames]) => [
       `${prefix}.${conceptName.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`,
       conceptName,
@@ -159,47 +166,6 @@ function legacyTopics(prefix, topics) {
 }
 
 const LEGACY_SUBJECTS = {
-  Biology: legacyTopics('bio', [
-    ['Cell Biology', [
-      ['Cell structure & function', []],
-      ['Cell division (mitosis & meiosis)', ['Cell structure & function']],
-      ['Transport in living organisms', ['Cell structure & function']],
-    ]],
-    ['Genetics & Evolution', [
-      ['Heredity & variation', ['Cell division (mitosis & meiosis)']],
-      ['Mendelian genetics', ['Heredity & variation']],
-      ['Evolution', ['Mendelian genetics']],
-    ]],
-    ['Ecology', [
-      ['Ecosystems', []],
-      ['Energy flow in ecosystems', ['Ecosystems']],
-      ['Human impact on environment', ['Ecosystems']],
-    ]],
-    ['Plant Biology', [
-      ['Plant structure & tissues', ['Cell structure & function']],
-      ['Photosynthesis', ['Plant structure & tissues']],
-      ['Plant nutrition & transport', ['Photosynthesis']],
-    ]],
-  ]),
-  Economics: legacyTopics('econ', [
-    ['Foundations', [
-      ['Basic economic concepts', []],
-      ['Factors of production', ['Basic economic concepts']],
-      ['Demand & supply', ['Factors of production']],
-    ]],
-    ['Microeconomics', [
-      ['Price determination', ['Demand & supply']],
-      ['Market structures', ['Price determination']],
-      ['Production & costs', ['Market structures']],
-    ]],
-    ['Macroeconomics', [
-      ['National income accounting', []],
-      ['Money & banking', ['National income accounting']],
-      ['Inflation & deflation', ['Money & banking']],
-      ['Government budget', ['National income accounting']],
-      ['International trade', ['National income accounting']],
-    ]],
-  ]),
   Government: legacyTopics('gov', [
     ['Political Concepts', [
       ['Basic political concepts', []],
@@ -232,48 +198,89 @@ const LEGACY_SUBJECTS = {
 };
 
 const RAW_SUBJECTS = {
-  Mathematics: MATHEMATICS_TOPICS,
-  Physics: PHYSICS_TOPICS,
-  Chemistry: CHEMISTRY_TOPICS,
-  'Use of English': ENGLISH_TOPICS,
+  Mathematics: [...MATHEMATICS_TOPICS, ...(WAEC_GAP_TOPICS.Mathematics || [])],
+  Physics: [...PHYSICS_TOPICS, ...(WAEC_GAP_TOPICS.Physics || [])],
+  Chemistry: [...CHEMISTRY_TOPICS, ...(WAEC_GAP_TOPICS.Chemistry || [])],
+  'Use of English': [...ENGLISH_TOPICS, ...(WAEC_GAP_TOPICS['Use of English'] || [])],
+  Biology: BIOLOGY_TOPICS,
+  Economics: ECONOMICS_TOPICS,
   ...LEGACY_SUBJECTS,
 };
 
-function buildCurriculum() {
+// Existing shared tuples predate exam tagging; these nodes are JAMB-only
+// in the WAEC syllabus research (prescribed novel/cloze, astronomical
+// chemistry, permutations/combinations, logic gates). Everything else
+// shared defaults to both tracks; WAEC-only nodes carry exams:['WAEC'].
+const JAMB_ONLY_IDS = new Set([
+  'eng.cloze', 'eng.prescribed-novel', 'eng.novel-themes-characters',
+  'eng.novel-devices-style', 'eng.sentence-interpretation',
+  'eng.sentence-completion', 'chem.astronomical-chemistry',
+  'math.permutations', 'math.combinations', 'phys.logic-gates',
+  'phys.transistors-electronics',
+]);
+
+export function subjectsForExam(exam) {
+  return getSubjectsForExam(exam);
+}
+export function subjectLabelForExam(exam, subject) {
+  const canonical = resolveSubjectName(subject);
+  return EXAMS[exam]?.subjectLabels?.[canonical] || canonical;
+}
+
+export function buildCurriculum(exam = 'JAMB') {
   const subjects = {};
   let order = 0;
+  // First pass: which node ids exist in this exam's graph, so prerequisite
+  // edges to excluded nodes are dropped for this exam (never dangling).
+  const included = new Set();
+  for (const topics of Object.values(RAW_SUBJECTS)) {
+    for (const topic of topics) {
+      for (const [id, , , , opts] of topic.concepts) {
+        const exams = (Array.isArray(opts) ? opts : opts?.exams) || topic.exams
+          || (JAMB_ONLY_IDS.has(id) ? ['JAMB'] : ['JAMB', 'WAEC']);
+        if (exams.includes(exam)) included.add(id);
+      }
+    }
+  }
   for (const [subject, topics] of Object.entries(RAW_SUBJECTS)) {
-    subjects[subject] = {
-      topics: topics.map((topic) => ({
-        name: topic.name,
-        tier: topic.tier || 'jamb',
-        concepts: topic.concepts.map(([id, name, prerequisites, examWeight]) => ({
-          id,
-          name,
-          subject,
-          topic: topic.name,
+    const builtTopics = [];
+    for (const topic of topics) {
+      const concepts = [];
+      for (const [id, name, prerequisites, examWeight, opts] of topic.concepts) {
+        const exams = (Array.isArray(opts) ? opts : opts?.exams) || topic.exams
+          || (JAMB_ONLY_IDS.has(id) ? ['JAMB'] : ['JAMB', 'WAEC']);
+        if (!exams.includes(exam)) continue;
+        concepts.push({
+          id, name, subject, topic: topic.name,
           tier: topic.tier || 'jamb',
-          prerequisites: [...(prerequisites || [])],
+          exams: [...exams],
+          format: (Array.isArray(opts) ? null : opts?.format) || topic.format || 'objective',
+          prerequisites: [...(prerequisites || [])].filter((pre) => included.has(pre)),
           examWeight: examWeight ?? 2,
           order: order++,
-        })),
-      })),
-    };
+        });
+      }
+      if (concepts.length) {
+        builtTopics.push({
+          name: topic.name, tier: topic.tier || 'jamb',
+          exams: topic.exams ? [...topic.exams] : ['JAMB', 'WAEC'],
+          format: topic.format || 'objective', concepts,
+        });
+      }
+    }
+    if (builtTopics.length) subjects[subject] = { topics: builtTopics };
   }
-  // Resolve prerequisite display names (cross-subject aware).
   const byId = new Map();
   for (const { topics } of Object.values(subjects)) {
     for (const topic of topics) for (const c of topic.concepts) byId.set(c.id, c);
   }
   for (const concept of byId.values()) {
-    concept.prerequisiteNames = concept.prerequisites.map(
-      (id) => byId.get(id)?.name || id,
-    );
+    concept.prerequisiteNames = concept.prerequisites.map((id) => byId.get(id)?.name || id);
   }
   return subjects;
 }
 
-export const CURRICULUM = { JAMB: buildCurriculum() };
+export const CURRICULUM = { JAMB: buildCurriculum('JAMB'), WAEC: buildCurriculum('WAEC') };
 
 // ============================================================================
 // UTME GEOMETRY — single source of truth for exam shape and pacing
@@ -299,6 +306,8 @@ export const SUBJECT_ALIASES = {
   Literature: 'Literature in English',
   Maths: 'Mathematics',
   Math: 'Mathematics',
+  Econs: 'Economics',
+  'General Mathematics': 'Mathematics',
 };
 
 /** Canonical subject name (resolves aliases like "Literature" / "English"). */
@@ -357,11 +366,14 @@ export function getAllConcepts(exam = 'JAMB') {
   return out;
 }
 
-const NODE_INDEX = new Map(getAllConcepts('JAMB').map((c) => [c.id, c]));
+const NODE_INDEX = new Map();
+for (const exam of Object.keys(CURRICULUM)) {
+  for (const c of getAllConcepts(exam)) NODE_INDEX.set(`${exam}:${c.id}`, c);
+}
 
-/** Concept node by stable id (e.g. 'math.quadratic-equations'), or null. */
-export function getConceptById(id) {
-  return NODE_INDEX.get(id) || null;
+/** Concept node by stable id within an exam graph (default JAMB), or null. */
+export function getConceptById(id, exam = 'JAMB') {
+  return NODE_INDEX.get(`${exam}:${id}`) || null;
 }
 
 /** Concept node by subject + display name (records are keyed by name). */
@@ -395,6 +407,8 @@ export function getTopicsForSubject(exam, subject) {
   return examCurriculum[subject].topics.map((topic) => ({
     name: topic.name,
     tier: topic.tier || 'jamb',
+    exams: topic.exams || ['JAMB', 'WAEC'],
+    format: topic.format || 'objective',
     subject,
     exam,
     conceptCount: topic.concepts.length,
@@ -414,31 +428,31 @@ export function getSubjectsForExam(exam) {
  * Cross-subject prerequisites resolve to their own subject's node.
  */
 export function getPrerequisites(exam, subject, conceptName) {
-  const concept = getConceptById(conceptName) || getConceptByName(exam, subject, conceptName);
+  const concept = getConceptById(conceptName, exam) || getConceptByName(exam, subject, conceptName);
   if (!concept) return [];
   return concept.prerequisites
-    .map((id) => NODE_INDEX.get(id))
+    .map((id) => getConceptById(id, exam))
     .filter(Boolean)
     .map((c) => ({ ...c, exam }));
 }
 
 /** Direct dependents: nodes that list this concept as a prerequisite. */
 export function getDependents(exam, subject, conceptName) {
-  const concept = getConceptById(conceptName) || getConceptByName(exam, subject, conceptName);
+  const concept = getConceptById(conceptName, exam) || getConceptByName(exam, subject, conceptName);
   if (!concept) return [];
   return getAllConcepts(exam).filter((c) => c.prerequisites.includes(concept.id));
 }
 
 /** All transitive prerequisite ancestors of a node id, nearest first. */
-export function getAncestors(conceptId) {
+export function getAncestors(conceptId, exam = 'JAMB') {
   const seen = new Set();
   const out = [];
-  const queue = [...(NODE_INDEX.get(conceptId)?.prerequisites || [])];
+  const queue = [...(getConceptById(conceptId, exam)?.prerequisites || [])];
   while (queue.length) {
     const id = queue.shift();
     if (seen.has(id)) continue;
     seen.add(id);
-    const node = NODE_INDEX.get(id);
+    const node = getConceptById(id, exam);
     if (!node) continue;
     out.push(node);
     queue.push(...node.prerequisites);
@@ -511,14 +525,14 @@ export function curriculumStats(exam = 'JAMB') {
     const f = nodes.filter((c) => c.tier === 'foundation').length;
     const j = nodes.length - f;
     subjects[subject] = {
-      total: nodes.length, foundation: f, jamb: j,
+      total: nodes.length, foundation: f, jamb: j, examTier: j,
       topics: getTopicsForSubject(exam, subject).length,
       focus: FOCUS_SUBJECTS.includes(subject),
     };
     total += nodes.length; foundation += f; jamb += j;
   }
   const focusTotal = FOCUS_SUBJECTS.reduce((s, sub) => s + (subjects[sub]?.total || 0), 0);
-  return { exam, version: CURRICULUM_VERSION, total, foundation, jamb, focusTotal, subjects };
+  return { exam, version: CURRICULUM_VERSION, total, foundation, jamb, examTier: jamb, focusTotal, subjects };
 }
 
 /**
@@ -562,7 +576,7 @@ export function validateCurriculum(exam = 'JAMB') {
   // root: a foundation node with no same-subject prerequisites (cross-
   // subject prerequisites are allowed — e.g. Physics foundations enter
   // through Mathematics foundation roots), so a 0% student can start.
-  for (const subject of FOCUS_SUBJECTS) {
+  for (const subject of SUPPORTED_SUBJECTS.filter((sub) => CURRICULUM[exam]?.[sub])) {
     const foundation = getConceptsForSubject(exam, subject, { tier: 'foundation' });
     if (!foundation.length) errors.push(`no foundation tier: ${subject}`);
     else if (!foundation.some((c) => c.prerequisites.every(
@@ -579,16 +593,31 @@ export function validateCurriculum(exam = 'JAMB') {
  * copy. Single source of truth is this module + src/lib/curriculum/*.js.
  */
 export function curriculumSnapshot() {
+  const subjectsFor = (exam) => Object.fromEntries(
+    getSubjectsForExam(exam).map((subject) => [subject, {
+      topics: getTopicsForSubject(exam, subject).map((topic) => ({
+        name: topic.name, tier: topic.tier, exams: topic.exams, format: topic.format,
+        concepts: topic.concepts.map((c) => ({
+          id: c.id, name: c.name, subject: c.subject, topic: c.topic,
+          tier: c.tier, exams: c.exams, format: c.format,
+          prerequisites: c.prerequisites, prerequisiteNames: c.prerequisiteNames,
+          examWeight: c.examWeight, order: c.order,
+        })),
+      })),
+    }]),
+  );
   return {
     version: CURRICULUM_VERSION,
-    label: 'syllabus-aligned (not an official JAMB document)',
+    label: 'syllabus-aligned (not an official JAMB or WAEC document)',
     focusSubjects: FOCUS_SUBJECTS,
+    supportedSubjects: SUPPORTED_SUBJECTS,
     exams: Object.fromEntries(
       Object.entries(EXAMS).map(([code, e]) => [code, {
         code: e.code, name: e.name, type: e.type,
         supported: e.supported, curriculumAvailable: e.curriculumAvailable,
         supportNote: e.supportNote ?? null,
         subjects: getSubjectsForExam(code),
+        subjectLabels: e.subjectLabels ?? null,
         maxScore: e.maxScore ?? null,
         maxScorePerSubject: e.maxScorePerSubject ?? null,
         englishQuestions: e.englishQuestions ?? null,
@@ -599,21 +628,10 @@ export function curriculumSnapshot() {
         gradeScale: e.gradeScale ?? null,
       }]),
     ),
-    subjects: Object.fromEntries(
-      getSubjectsForExam('JAMB').map((subject) => [subject, {
-        topics: getTopicsForSubject('JAMB', subject).map((topic) => ({
-          name: topic.name,
-          tier: topic.tier,
-          concepts: topic.concepts.map((c) => ({
-            id: c.id, name: c.name, subject: c.subject, topic: c.topic,
-            tier: c.tier, prerequisites: c.prerequisites,
-            prerequisiteNames: c.prerequisiteNames,
-            examWeight: c.examWeight, order: c.order,
-          })),
-        })),
-      }]),
-    ),
-    stats: curriculumStats('JAMB'),
+    // Per-exam subject graphs (shared nodes appear in both, WAEC/JAMB-only
+    // nodes only in their track).
+    subjects: { JAMB: subjectsFor('JAMB'), WAEC: subjectsFor('WAEC') },
+    stats: { JAMB: curriculumStats('JAMB'), WAEC: curriculumStats('WAEC') },
   };
 }
 

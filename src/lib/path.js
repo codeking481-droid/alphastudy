@@ -19,6 +19,7 @@
 
 import {
   FOCUS_SUBJECTS,
+  subjectsForExam,
   getAllConcepts,
   getConceptById,
   resolveSubjectName,
@@ -31,25 +32,34 @@ import { getDueReviewsFromRecords } from './spaced.js';
 // and the prerequisite itself is the weakest-first candidate.
 export const UNLOCK_MASTERY_BAR = 65;
 
-function recordKey(subject, concept) {
-  return `${resolveSubjectName(subject)}::${concept}`;
+function recordKey(subject, concept, exam) {
+  return `${exam || 'JAMB'}::${resolveSubjectName(subject)}::${concept}`;
 }
 
-/** Index learning records by concept id and by subject::name. */
-export function indexRecords(records = []) {
+/**
+ * Index learning records EXAM-SCOPED: keys are exam::subject::name and
+ * exam::conceptId, so a JAMB record can never unlock/count for WAEC (or
+ * vice versa) — evidence is track-scoped, matching learning.js storage.
+ * Pass `exam` to keep only that track's records.
+ */
+export function indexRecords(records = [], exam = null) {
   const byId = new Map();
   const byName = new Map();
   for (const r of records || []) {
     if (!r) continue;
+    const rExam = r.exam || 'JAMB';
+    if (exam && rExam !== exam) continue;
     const id = r.conceptId || r.concept_id;
-    if (id) byId.set(id, r);
-    if (r.subject && r.concept) byName.set(recordKey(r.subject, r.concept), r);
+    if (id) byId.set(`${rExam}::${id}`, r);
+    if (r.subject && r.concept) byName.set(recordKey(r.subject, r.concept, rExam), r);
   }
-  return { byId, byName };
+  return { byId, byName, exam };
 }
 
-export function recordForNode(node, index) {
-  return index.byId.get(node.id) || index.byName.get(recordKey(node.subject, node.name)) || null;
+export function recordForNode(node, index, exam = null) {
+  const nodeExam = exam || node.exam || index.exam || 'JAMB';
+  return index.byId.get(`${nodeExam}::${node.id}`)
+    || index.byName.get(recordKey(node.subject, node.name, nodeExam)) || null;
 }
 
 /** Effective mastery 0..100 for a node; untouched = 0 (never assumed). */
@@ -69,9 +79,9 @@ export function isNodeMastered(node, index, now = new Date()) {
 }
 
 /** True when every prerequisite is at/above the unlock bar. */
-export function isUnlocked(node, index, now = new Date()) {
+export function isUnlocked(node, index, now = new Date(), exam = null) {
   return node.prerequisites.every((id) => {
-    const pre = getConceptById(id);
+    const pre = getConceptById(id, exam || node.exam || index.exam || 'JAMB');
     if (!pre) return false; // dangling edge locks rather than waves through
     return statusOfNode(pre, index, now) === 'mastered'
       || statusOfNode(pre, index, now) === 'proficient'
@@ -80,9 +90,9 @@ export function isUnlocked(node, index, now = new Date()) {
 }
 
 /** Prerequisites still below the unlock bar (the actual blockers). */
-export function blockersOf(node, index, now = new Date()) {
+export function blockersOf(node, index, now = new Date(), exam = null) {
   return node.prerequisites
-    .map((id) => getConceptById(id))
+    .map((id) => getConceptById(id, exam || node.exam || index.exam || 'JAMB'))
     .filter((pre) => pre
       && statusOfNode(pre, index, now) !== 'mastered'
       && statusOfNode(pre, index, now) !== 'proficient'
@@ -103,7 +113,7 @@ export function nodeDepths(exam = 'JAMB') {
     seen.add(node.id);
     const d = node.prerequisites.length
       ? 1 + Math.max(...node.prerequisites.map((id) => {
-        const pre = getConceptById(id);
+        const pre = getConceptById(id, exam);
         return pre ? depthOf(pre, seen) : 0;
       }))
       : 0;
@@ -174,17 +184,17 @@ function decorate(node, index, now, depths) {
  */
 export function nextConcept(records = [], options = {}) {
   const exam = options.exam || 'JAMB';
-  const subjects = (options.subjects?.length ? options.subjects : FOCUS_SUBJECTS)
+  const subjects = (options.subjects?.length ? options.subjects : (exam === 'WAEC' ? subjectsForExam('WAEC') : FOCUS_SUBJECTS))
     .map(resolveSubjectName);
   const now = options.now ? new Date(options.now) : new Date();
   const exclude = new Set(options.excludeIds || []);
-  const index = indexRecords(records);
+  const index = indexRecords(records, exam);
   const depths = nodeDepths(exam);
 
   // 1. Due reviews gate new content (weak/overdue first, Phase 1 rule).
   if (options.respectDueReviews !== false) {
     const due = getDueReviewsFromRecords(records, now)
-      .filter((r) => subjects.includes(resolveSubjectName(r.subject)));
+      .filter((r) => (r.exam || 'JAMB') === exam && subjects.includes(resolveSubjectName(r.subject)));
     const target = due.find((r) => r.weak && r.overdueDays > 0) || due.find((r) => r.weak) || due[0];
     if (target) {
       return {
@@ -246,7 +256,7 @@ export function nextConcept(records = [], options = {}) {
     if (pre) stack.push(...pre.prerequisites);
   }
   const ancestorCandidates = [...ancestorIds]
-    .map((id) => getConceptById(id))
+    .map((id) => getConceptById(id, exam))
     .filter(Boolean)
     .map((n) => decorate({ ...n, exam }, index, now, depths))
     .filter((n) => n.status !== 'mastered' && n.unlocked && !exclude.has(n.id))
@@ -280,7 +290,7 @@ export function nextConcept(records = [], options = {}) {
     subject: shallowest.subject,
     concept: shallowest.name,
     conceptId: shallowest.id,
-    blockers: blockersOf(shallowest, index, now),
+    blockers: blockersOf(shallowest, index, now, exam),
   };
 }
 
@@ -291,11 +301,11 @@ export function nextConcept(records = [], options = {}) {
  */
 export function learningPath(records = [], options = {}) {
   const exam = options.exam || 'JAMB';
-  const subjects = (options.subjects?.length ? options.subjects : FOCUS_SUBJECTS)
+  const subjects = (options.subjects?.length ? options.subjects : (exam === 'WAEC' ? subjectsForExam('WAEC') : FOCUS_SUBJECTS))
     .map(resolveSubjectName);
   const now = options.now ? new Date(options.now) : new Date();
   const limit = options.limit ?? 20;
-  const index = indexRecords(records);
+  const index = indexRecords(records, exam);
   const depths = nodeDepths(exam);
   const topoIndex = new Map(topologicalOrder(exam).map((n, i) => [n.id, i]));
 
@@ -320,7 +330,7 @@ export function learningPath(records = [], options = {}) {
     unlocked: n.unlocked,
     examWeight: n.examWeight,
     prerequisites: n.prerequisiteNames,
-    blockers: n.unlocked ? [] : blockersOf(n, index, now),
+    blockers: n.unlocked ? [] : blockersOf(n, index, now, exam),
   }));
 }
 
@@ -330,10 +340,10 @@ export function learningPath(records = [], options = {}) {
  */
 export function pathCoverage(records = [], options = {}) {
   const exam = options.exam || 'JAMB';
-  const subjects = (options.subjects?.length ? options.subjects : FOCUS_SUBJECTS)
+  const subjects = (options.subjects?.length ? options.subjects : (exam === 'WAEC' ? subjectsForExam('WAEC') : FOCUS_SUBJECTS))
     .map(resolveSubjectName);
   const now = options.now ? new Date(options.now) : new Date();
-  const index = indexRecords(records);
+  const index = indexRecords(records, exam);
   const perSubject = {};
   let totalNodes = 0;
   let totalMastery = 0;

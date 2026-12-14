@@ -124,13 +124,14 @@ async function loadExisting(): Promise<{ keys: Set<string>; externalIds: Set<str
     .select({
       questionText: questionsTable.questionText,
       subject: questionsTable.subject,
+      exam: questionsTable.exam,
       externalId: questionsTable.externalId,
     })
     .from(questionsTable);
   const keys = new Set<string>();
   const externalIds = new Set<string>();
   for (const row of rows as any[]) {
-    keys.add(questionDedupKey(row.questionText || '', row.subject || ''));
+    keys.add(questionDedupKey(row.questionText || '', row.subject || '', row.exam || 'JAMB'));
     if (row.externalId) externalIds.add(row.externalId);
   }
   return { keys, externalIds };

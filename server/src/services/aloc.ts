@@ -147,7 +147,15 @@ let conceptIndex: Map<string, ConceptEntry[]> | null = null;
 function getConceptIndex(): Map<string, ConceptEntry[]> {
   if (conceptIndex) return conceptIndex;
   conceptIndex = new Map();
-  const subjects = (CURRICULUM_DATA as any)?.subjects || {};
+  // Per-exam snapshot: union of JAMB + WAEC subject graphs for tagging.
+  const byExam = (CURRICULUM_DATA as any)?.subjects || {};
+  const subjects: Record<string, any> = {};
+  for (const examSubjects of Object.values<any>(byExam)) {
+    for (const [subject, data] of Object.entries<any>(examSubjects || {})) {
+      if (!subjects[subject]) subjects[subject] = { topics: [] };
+      subjects[subject].topics.push(...(data?.topics || []));
+    }
+  }
   for (const [subject, data] of Object.entries<any>(subjects)) {
     const entries: ConceptEntry[] = [];
     for (const topic of data?.topics || []) {
@@ -526,14 +534,15 @@ export function normalizeAlocQuestion(
   return classifyAlocQuestion(raw, context).question ?? null;
 }
 
-/** Dedup key: normalized question text + subject. */
-export function questionDedupKey(questionText: string, subject: string): string {
+/** Dedup key: exam + normalized question text + subject. Exam is part
+ * of the key so the same text can exist once per track (JAMB/WAEC). */
+export function questionDedupKey(questionText: string, subject: string, exam = 'JAMB'): string {
   const normalizedText = questionText
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, ' ')
     .trim()
     .replace(/\s+/g, ' ');
-  return `${(appSubjectName(subject) || subject).toLowerCase().trim()}::${normalizedText}`;
+  return `${appExamName(exam).toLowerCase()}::${(appSubjectName(subject) || subject).toLowerCase().trim()}::${normalizedText}`;
 }
 
 export interface NormalizeBatchResult {
@@ -578,7 +587,7 @@ export function normalizeAlocQuestions(
       skippedDuplicates++;
       continue;
     }
-    const key = questionDedupKey(question.questionText, question.subject);
+    const key = questionDedupKey(question.questionText, question.subject, question.exam);
     if (seen.has(key)) {
       skippedDuplicates++;
       continue;
