@@ -1,4 +1,8 @@
-const API_BASE = import.meta.env.VITE_API_URL || '';
+import { API_BASE } from '../lib/apiConfig.js';
+
+// Every request times out. Without this a hung connection left Submit
+// spinning (or worse, silently latched) forever — the 60s-CBT bug.
+export const REQUEST_TIMEOUT_MS = 10_000;
 
 function getToken() {
   return localStorage.getItem('alpha_auth_token');
@@ -13,10 +17,25 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
   const token = getToken();
   if (token) headers['Authorization'] = `Bearer ${token}`;
 
-  const options: RequestInit = { method, headers };
+  const options: RequestInit = {
+    method,
+    headers,
+    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+  };
   if (body) options.body = JSON.stringify(body);
 
-  const res = await fetch(url, options);
+  let res: Response;
+  try {
+    res = await fetch(url, options);
+  } catch (err: any) {
+    if (err?.name === 'TimeoutError' || err?.name === 'AbortError') {
+      throw new Error(
+        `Request to ${method} ${path} timed out after ${REQUEST_TIMEOUT_MS / 1000}s. ` +
+        `Check your connection and try again.`
+      );
+    }
+    throw err;
+  }
 
   // Read the raw text first so we can handle both JSON and non-JSON responses
   const text = await res.text();

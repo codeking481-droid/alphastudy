@@ -7,7 +7,7 @@ import { LogIn, Mail, Lock, Loader2, WifiOff, ServerCrash } from "lucide-react";
 import AuthLayout from "@/components/AuthLayout";
 import { useAuth } from "@/lib/AuthContext";
 
-const API_BASE = import.meta.env.VITE_API_URL || '';
+import { API_BASE, isHealthResponse } from "@/lib/apiConfig";
 
 export default function Login() {
   const [email, setEmail] = useState("");
@@ -26,8 +26,11 @@ export default function Login() {
         // Try the health endpoint or a lightweight check
         const healthUrl = API_BASE ? `${API_BASE}/api/health` : '/api/health';
         const res = await fetch(healthUrl, { method: 'GET', signal: AbortSignal.timeout(5000) });
+        const body = await res.json().catch(() => null);
         if (!cancelled) {
-          setServerStatus(res.ok ? "online" : "offline");
+          setServerStatus(isHealthResponse({
+            ok: res.ok, contentType: res.headers.get('content-type') || '', body,
+          }) ? "online" : "offline");
         }
       } catch {
         if (!cancelled) setServerStatus("offline");
@@ -95,6 +98,11 @@ export default function Login() {
             <Lock className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
             <Input id="password" type="password" placeholder="••••••••" value={password} onChange={(e) => setPassword(e.target.value)} className="pl-10 h-12" required />
           </div>
+        </div>
+        <div className="text-right">
+          <Link to="/forgot-password" className="text-sm text-primary font-medium hover:underline">
+            Forgot password?
+          </Link>
         </div>
         <Button type="submit" className="w-full h-12 font-medium" disabled={loading}>
           {loading ? <><Loader2 className="w-4 h-4 mr-2 animate-spin" />Logging in...</> : "Log in"}

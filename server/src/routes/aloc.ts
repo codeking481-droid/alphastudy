@@ -46,15 +46,30 @@ const alocCache = new Map<string, { data: any; expires: number }>();
 const CACHE_TTL = 5 * 60 * 1000;
 function cacheKey(params: Record<string, string>) { return JSON.stringify(params); }
 
+export const ALOC_FETCH_TIMEOUT_MS = 20_000;
+
 async function alocRequest(endpoint: string, apiKey: string, params?: Record<string, string>) {
   const url = new URL(`${ALOC_BASE}${endpoint}`);
   if (params) for (const [k, v] of Object.entries(params)) url.searchParams.set(k, v);
-  const res = await fetch(url.toString(), { headers: { 'X-API-Key': apiKey } });
+  let res: Response;
+  try {
+    res = await fetch(url.toString(), {
+      headers: { 'X-API-Key': apiKey },
+      signal: AbortSignal.timeout(ALOC_FETCH_TIMEOUT_MS),
+    });
+  } catch (error: any) {
+    if (error?.name === 'TimeoutError' || error?.name === 'AbortError') {
+      throw new Error('ALOC request timed out');
+    }
+    throw new Error('ALOC request failed');
+  }
   if (res.status === 429) {
     const retryAfter = res.headers.get('Retry-After');
     throw new Error(`Rate limited. Retry after ${retryAfter || '60'}s`);
   }
-  if (!res.ok) throw new Error(`ALOC API error ${res.status}: ${await res.text()}`);
+  // Never echo the upstream body: it can carry provider internals and is
+  // forwarded verbatim to clients by the route error handlers.
+  if (!res.ok) throw new Error(`ALOC API error ${res.status}`);
   return res.json();
 }
 
@@ -139,7 +154,7 @@ export async function alocRoutes(app: FastifyInstance) {
       if (error.message.includes('401') || error.message.includes('403')) alocStatus.authorized = false;
       else if (error.message.includes('Rate limited')) return reply.status(429).send({ success: false, error: error.message });
       else alocStatus.reachable = false;
-      return reply.status(502).send({ success: false, error: error.message });
+      return reply.status(502).send({ success: false, error: 'ALOC request failed' });
     }
   });
 
@@ -218,14 +233,15 @@ export async function alocRoutes(app: FastifyInstance) {
         },
       });
     } catch (error: any) {
-      return reply.status(502).send({ success: false, error: error.message });
+      console.error('ALOC sync failed:', error?.message);
+      return reply.status(502).send({ success: false, error: 'ALOC request failed' });
     }
   });
   // Bulk bank build: pagination-aware subject/year/search sweeps.
   // Body: { subjects?: string[], years?: (string|number)[], searches?: string[],
   //         examType?, pageSize?, maxPagesPerSweep?, dryRun? }
   // Caps live in services/alocSync.ts (60 sweeps, 100/page, 20 pages/sweep).
-  app.post('/api/aloc/sync/bulk', { preHandler: [authMiddleware] }, async (request: FastifyRequest, reply: FastifyReply) => {
+  app.post('/api/aloc/sync/bulk', { preHandler: [authMiddleware, adminMiddleware] }, async (request: FastifyRequest, reply: FastifyReply) => {
     const apiKey = process.env.ALOC_API_KEY;
     if (!apiKey) return reply.status(503).send({ success: false, error: 'ALOC_API_KEY not configured' });
 
@@ -258,8 +274,9 @@ export async function alocRoutes(app: FastifyInstance) {
       alocStatus.importedCount += body.dryRun === true ? 0 : result.totals.imported;
       return reply.send({ success: true, data: result });
     } catch (error: any) {
+      console.error('ALOC bulk sync failed:', error?.message);
       alocStatus.configured = true; alocStatus.lastFailure = new Date().toISOString();
-      return reply.status(502).send({ success: false, error: error.message });
+      return reply.status(502).send({ success: false, error: 'ALOC request failed' });
     }
   });
 }

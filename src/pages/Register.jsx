@@ -7,7 +7,7 @@ import { UserPlus, Mail, Lock, Loader2, WifiOff, ServerCrash } from "lucide-reac
 import AuthLayout from "@/components/AuthLayout";
 import { useAuth } from "@/lib/AuthContext";
 
-const API_BASE = import.meta.env.VITE_API_URL || '';
+import { API_BASE, isHealthResponse } from "@/lib/apiConfig";
 
 export default function Register() {
   const [email, setEmail] = useState("");
@@ -25,7 +25,10 @@ export default function Register() {
       try {
         const healthUrl = API_BASE ? `${API_BASE}/api/health` : '/api/health';
         const res = await fetch(healthUrl, { method: 'GET', signal: AbortSignal.timeout(5000) });
-        if (!cancelled) setServerStatus(res.ok ? "online" : "offline");
+        const body = await res.json().catch(() => null);
+        if (!cancelled) setServerStatus(isHealthResponse({
+          ok: res.ok, contentType: res.headers.get('content-type') || '', body,
+        }) ? "online" : "offline");
       } catch {
         if (!cancelled) setServerStatus("offline");
       }
@@ -37,8 +40,8 @@ export default function Register() {
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError("");
-    if (password.length < 6) {
-      setError("Password must be at least 6 characters long.");
+    if (password.length < 8) {
+      setError("Password must be at least 8 characters long.");
       return;
     }
     setLoading(true);

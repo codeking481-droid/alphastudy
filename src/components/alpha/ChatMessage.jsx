@@ -7,7 +7,7 @@ import ResultsCard from "./ResultsCard";
 import { Image } from "@/components/ui/image";
 import { cn } from "@/lib/utils";
 
-export default function ChatMessage({ message, onAction, onSaveNote }) {
+export default function ChatMessage({ message, onAction, onSaveNote, noteSaved = false }) {
   const isUser = message.role === "user";
   return (
     <motion.div
@@ -41,14 +41,27 @@ export default function ChatMessage({ message, onAction, onSaveNote }) {
             ))}
           </div>
         )}
-        {message.report && <ResultsCard report={message.report} />}
-        {message.action && <ActionCard action={message.action} onAction={() => onAction(message.action)} />}
+        {/* Post-session: the next action lives inside the results card as
+            the prominent one-more-round button (no duplicate card below). */}
+        {message.report && (
+          <ResultsCard
+            report={message.report}
+            action={message.action || null}
+            onAction={message.action ? () => onAction(message.action) : null}
+          />
+        )}
+        {message.action && !message.report && <ActionCard action={message.action} onAction={() => onAction(message.action)} />}
         {message.note_offer && (
           <button
             onClick={() => onSaveNote(message.note_offer)}
-            className="text-xs px-3 py-1.5 rounded-full bg-amber-100 text-amber-800 hover:bg-amber-200 transition"
+            disabled={noteSaved}
+            className={`text-xs px-3 py-1.5 rounded-full transition ${
+              noteSaved
+                ? "bg-emerald-100 text-emerald-800 cursor-default"
+                : "bg-amber-100 text-amber-800 hover:bg-amber-200"
+            }`}
           >
-            📌 Save as note
+            {noteSaved ? "✓ Saved to My Notes" : "📌 Save as note"}
           </button>
         )}
       </div>

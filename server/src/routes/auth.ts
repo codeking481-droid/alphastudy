@@ -7,24 +7,77 @@ import { getDb } from '../db/index.js';
 import { users } from '../db/schema/index.js';
 import { eq } from 'drizzle-orm';
 
+
+// ---------------------------------------------------------------------------
+// Input validation helpers.
+// Bodies arrive as unknown JSON: a non-string email/password used to throw
+// (e.g. password.length / bcrypt on an object) and surface as a 500.
+// Every field is type-checked here so bad input is a clean 400.
+// ---------------------------------------------------------------------------
+
+/** New passwords (register + reset) need >= 8. Login is unaffected, so
+ *  existing accounts with shorter passwords keep working. */
+export const MIN_PASSWORD_LENGTH = 8;
+const MAX_PASSWORD_LENGTH = 256;
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+/** Canonical email form used for storage and every lookup. */
+export function normalizeEmail(value: unknown): string | null {
+  if (typeof value !== 'string') return null;
+  const email = value.trim().toLowerCase();
+  if (!email || email.length > 255 || !EMAIL_RE.test(email)) return null;
+  return email;
+}
+
+function validPassword(value: unknown, enforceMin: boolean): value is string {
+  return (
+    typeof value === 'string' &&
+    value.length <= MAX_PASSWORD_LENGTH &&
+    (!enforceMin || value.length >= MIN_PASSWORD_LENGTH)
+  );
+}
+
+function optionalName(value: unknown): string | null | undefined {
+  if (value === undefined || value === null) return null;
+  if (typeof value !== 'string' || value.length > 255) return undefined;
+  return value.trim() || null;
+}
+
+function bodyObject(body: unknown): Record<string, unknown> | null {
+  return body && typeof body === 'object' && !Array.isArray(body)
+    ? (body as Record<string, unknown>)
+    : null;
+}
+
+/** Reset tokens are stored only as a SHA-256 hash: a DB leak must not
+ *  hand out live reset links. The raw token exists only in the email. */
+export function hashResetToken(token: string): string {
+  return crypto.createHash('sha256').update(token).digest('hex');
+}
+
 export async function authRoutes(app: FastifyInstance) {
   // ---------------------------------------------------------------------------
   // Register — email + password + name fields
   // ---------------------------------------------------------------------------
   app.post('/api/auth/register', async (request: FastifyRequest, reply: FastifyReply) => {
-    const { email, password, firstName, middleName, lastName } = request.body as {
-      email: string;
-      password: string;
-      firstName?: string;
-      middleName?: string;
-      lastName?: string;
-    };
+    const body = bodyObject(request.body);
+    const email = normalizeEmail(body?.email);
+    const password = body?.password;
+    const firstName = optionalName(body?.firstName);
+    const middleName = optionalName(body?.middleName);
+    const lastName = optionalName(body?.lastName);
 
-    if (!email || !password) {
+    if (!body || body.email === undefined || body.password === undefined) {
       return reply.status(400).send({ success: false, error: 'Email and password are required' });
     }
-    if (password.length < 6) {
-      return reply.status(400).send({ success: false, error: 'Password must be at least 6 characters' });
+    if (!email) {
+      return reply.status(400).send({ success: false, error: 'A valid email is required' });
+    }
+    if (!validPassword(password, true)) {
+      return reply.status(400).send({ success: false, error: `Password must be at least ${MIN_PASSWORD_LENGTH} characters` });
+    }
+    if (firstName === undefined || middleName === undefined || lastName === undefined) {
+      return reply.status(400).send({ success: false, error: 'Name fields must be strings' });
     }
 
     const db = getDb();
@@ -36,7 +89,7 @@ export async function authRoutes(app: FastifyInstance) {
     const passwordHash = await bcrypt.hash(password, 12);
     const result = await db
       .insert(users)
-      .values({ email, passwordHash, firstName: firstName || null, middleName: middleName || null, lastName: lastName || null })
+      .values({ email, passwordHash, firstName, middleName, lastName })
       .returning();
     const user = result[0];
 
@@ -67,8 +120,15 @@ export async function authRoutes(app: FastifyInstance) {
   // Login — email + password
   // ---------------------------------------------------------------------------
   app.post('/api/auth/login', async (request: FastifyRequest, reply: FastifyReply) => {
-    const { email, password } = request.body as { email: string; password: string };
-    if (!email || !password) {
+    const body = bodyObject(request.body);
+    const email = normalizeEmail(body?.email);
+    const password = body?.password;
+    if (!body || body.email === undefined || body.password === undefined) {
+      return reply.status(400).send({ success: false, error: 'Email and password are required' });
+    }
+    // No minimum length on login: accounts created under the old >=6
+    // rule (or any legacy rule) must still be able to sign in.
+    if (!email || !validPassword(password, false) || !password) {
       return reply.status(400).send({ success: false, error: 'Email and password are required' });
     }
 
@@ -136,29 +196,39 @@ export async function authRoutes(app: FastifyInstance) {
   // Forgot Password — send reset email (stub: always returns success)
   // ---------------------------------------------------------------------------
   app.post('/api/auth/forgot-password', async (request: FastifyRequest, reply: FastifyReply) => {
-    const { email } = request.body as { email: string };
-    if (!email) {
+    const body = bodyObject(request.body);
+    if (!body || body.email === undefined) {
       return reply.status(400).send({ success: false, error: 'Email is required' });
     }
+    const email = normalizeEmail(body.email);
 
-    const db = getDb();
-    const result = await db.select().from(users).where(eq(users.email, email)).limit(1);
+    // Always the same generic response — for unknown emails, malformed
+    // emails, and even internal failures — so this endpoint can never
+    // be used to enumerate accounts. Failures are logged server-side.
+    try {
+      if (email) {
+        const db = getDb();
+        const result = await db.select().from(users).where(eq(users.email, email)).limit(1);
 
-    if (result.length > 0) {
-      const resetToken = crypto.randomBytes(32).toString('hex');
-      const expiresAt = new Date(Date.now() + 60 * 60 * 1000); // 1 hour
+        if (result.length > 0) {
+          const resetToken = crypto.randomBytes(32).toString('hex');
+          const expiresAt = new Date(Date.now() + 60 * 60 * 1000); // 1 hour
 
-      await db.update(users).set({
-        resetToken,
-        resetTokenExpires: expiresAt,
-        updatedAt: new Date(),
-      }).where(eq(users.id, result[0].id));
+          await db.update(users).set({
+            // Hash at rest; the raw token only ever goes in the email
+            // and is never written to logs.
+            resetToken: hashResetToken(resetToken),
+            resetTokenExpires: expiresAt,
+            updatedAt: new Date(),
+          }).where(eq(users.id, result[0].id));
 
-      // In production, send email here. For now, log the token.
-      console.log(`🔑 Password reset token for ${email}: ${resetToken}`);
+          // TODO(production): send the reset email containing resetToken.
+        }
+      }
+    } catch (error) {
+      console.error('Forgot-password failed:', error);
     }
 
-    // Always return success to prevent email enumeration
     return reply.send({
       success: true,
       data: { message: 'If an account exists with that email, a reset link has been sent.' },
@@ -169,16 +239,22 @@ export async function authRoutes(app: FastifyInstance) {
   // Reset Password — verify token and set new password
   // ---------------------------------------------------------------------------
   app.post('/api/auth/reset-password', async (request: FastifyRequest, reply: FastifyReply) => {
-    const { resetToken, newPassword } = request.body as { resetToken: string; newPassword: string };
-    if (!resetToken || !newPassword) {
+    const body = bodyObject(request.body);
+    const resetToken = body?.resetToken;
+    const newPassword = body?.newPassword;
+    if (!body || resetToken === undefined || newPassword === undefined) {
       return reply.status(400).send({ success: false, error: 'Reset token and new password are required' });
     }
-    if (newPassword.length < 6) {
-      return reply.status(400).send({ success: false, error: 'Password must be at least 6 characters' });
+    if (typeof resetToken !== 'string' || !resetToken || resetToken.length > 512) {
+      return reply.status(400).send({ success: false, error: 'Invalid or expired reset token' });
+    }
+    if (!validPassword(newPassword, true)) {
+      return reply.status(400).send({ success: false, error: `Password must be at least ${MIN_PASSWORD_LENGTH} characters` });
     }
 
     const db = getDb();
-    const result = await db.select().from(users).where(eq(users.resetToken, resetToken)).limit(1);
+    // Stored value is the SHA-256 hash (see forgot-password).
+    const result = await db.select().from(users).where(eq(users.resetToken, hashResetToken(resetToken))).limit(1);
     const user = result[0];
 
     if (!user || !user.resetTokenExpires) {

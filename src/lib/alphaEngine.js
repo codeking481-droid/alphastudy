@@ -1,4 +1,5 @@
-import { getToken } from './authStore';
+import { getToken } from './authStore.js';
+import { API_BASE } from './apiConfig.js';
 import {
   buildChatTeachingRules,
   buildLessonPrompt,
@@ -10,9 +11,8 @@ import {
   flattenEnglishSet,
   scrubAnswerLeak,
   socraticPrompts,
-} from './teaching';
+} from './teaching.js';
 
-const API_BASE = import.meta.env.VITE_API_URL || '';
 
 // Every /api/llm/invoke call carries the JWT — the server requires auth.
 // `temperature` / `max_tokens` are forwarded so callers that need correctness
@@ -39,11 +39,20 @@ async function invokeLLM({ messages, prompt, response_json_schema, temperature, 
   const body = { messages, prompt, response_json_schema };
   if (temperature !== undefined) body.temperature = temperature;
   if (max_tokens !== undefined) body.max_tokens = max_tokens;
-  const res = await fetch(`${API_BASE}/api/llm/invoke`, {
-    method: 'POST',
-    headers,
-    body: JSON.stringify(body),
-  });
+  let res;
+  try {
+    res = await fetch(`${API_BASE}/api/llm/invoke`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(45_000),
+    });
+  } catch (err) {
+    if (err?.name === 'TimeoutError' || err?.name === 'AbortError') {
+      throw new Error('Alpha AI took too long to respond. Check your connection and try again.');
+    }
+    throw err;
+  }
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));
     const msg = err.error || `Server error: ${res.status}`;
@@ -129,11 +138,19 @@ RULES:
 - Be concise in chat (2-4 sentences), be EXPANSIVE and vivid inside lesson portals (they handle length).
 - First message: warm, ask exam + subject.` + buildChatTeachingRules();
 
+/** Stored chat role -> LLM chat role. Alpha's own replies are "assistant",
+ *  never "user" (the old map fed them back as student messages). */
+export function toLlmRole(role) {
+  if (role === 'alpha' || role === 'assistant') return 'assistant';
+  if (role === 'system') return 'system';
+  return 'user';
+}
+
 export function buildMessages(userMessage, conversationHistory = [], studentEvidence = '') {
   return [
     { role: 'system', content: SYSTEM.replace('{{STUDENT_EVIDENCE}}', studentEvidence || 'No prior evidence — fresh student.') },
     ...conversationHistory.map(m => ({
-      role: m.role === 'assistant' ? 'assistant' : 'user',
+      role: toLlmRole(m.role),
       content: typeof m.content === 'string' ? m.content : m.content?.reply || JSON.stringify(m.content),
     })),
     { role: 'user', content: userMessage },
@@ -169,12 +186,28 @@ function systemMessage(studentEvidence) {
 function historyMessages(history, limit) {
   const list = Array.isArray(history) ? history : [];
   return (limit ? list.slice(-limit) : list).map((m) => ({
-    role: m.role === 'assistant' ? 'assistant' : 'user',
+    role: toLlmRole(m.role),
     content:
       typeof m.content === 'string'
         ? m.content
         : m.content?.reply || JSON.stringify(m.content),
   }));
+}
+
+// Portal actions the AI may launch. Anything else the model invents
+// (or a prompt-injected reply smuggles in) is dropped to a plain message
+// instead of reaching PortalRouter / the PortalSession enum.
+export const ALLOWED_PORTAL_ACTIONS = new Set([
+  'lesson', 'practice', 'quiz', 'diagnostic', 'exam', 'review',
+  'mistake_clinic', 'challenge', 'mastery_check', 'mock_exam', 'speed_drill',
+]);
+
+export function isAllowedPortalAction(action) {
+  if (typeof action === 'string') return ALLOWED_PORTAL_ACTIONS.has(action);
+  if (action && typeof action === 'object' && action.type === 'portal') {
+    return ALLOWED_PORTAL_ACTIONS.has(action.portal);
+  }
+  return false;
 }
 
 function parseAlphaResult(result) {
@@ -190,7 +223,8 @@ function parseAlphaResult(result) {
   }
   return {
     reply: result.reply || "I'm here to help. Tell me what you'd like to learn!",
-    action: result.action || null,
+    // Validate against the allowlist — unknown actions become no action.
+    action: isAllowedPortalAction(result.action) ? result.action : null,
     action_config: result.action_config || null,
     note_offer: result.note_offer || null,
     report: result.report || null,
@@ -206,10 +240,18 @@ export async function getAlphaResponse({ userMessage, history, memorySummary, at
     memorySummary || ''
   );
 
-  // Add attachment info if present
+  // Attachments: the LLM proxy/models are text-only today, so Alpha
+  // cannot see images or documents. Tell the model that plainly so it
+  // asks the student to type the question instead of hallucinating
+  // about a file it never received. (ChatInput disables attaching.)
   if (attachments && attachments.length > 0) {
-    const attachInfo = attachments.map(a => `[Attachment: ${a.name || 'file'}]`).join(', ');
-    messages.push({ role: 'user', content: `The student also shared: ${attachInfo}` });
+    messages.push({
+      role: 'user',
+      content:
+        `[The student tried to attach ${attachments.length} file(s), but Alpha cannot ` +
+        'read images or documents yet. Apologise briefly and ask them to type the ' +
+        'question or describe the problem in words.]',
+    });
   }
 
   const result = await invokeLLM({

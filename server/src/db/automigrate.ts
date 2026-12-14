@@ -21,6 +21,12 @@ import pg from 'pg';
  * (learning.js reconcile + toApiPayload).
  */
 export const ADDITIVE_MIGRATIONS_SQL = `
+  DO $$ BEGIN
+    IF EXISTS (SELECT 1 FROM pg_type WHERE typname = 'portal_type') THEN
+      ALTER TYPE "public"."portal_type" ADD VALUE IF NOT EXISTS 'mock_exam';
+      ALTER TYPE "public"."portal_type" ADD VALUE IF NOT EXISTS 'speed_drill';
+    END IF;
+  END $$;
   ALTER TABLE "learning_records" ADD COLUMN IF NOT EXISTS "sessions" integer DEFAULT 0 NOT NULL;
   ALTER TABLE "learning_records" ADD COLUMN IF NOT EXISTS "timed_questions" integer DEFAULT 0 NOT NULL;
   ALTER TABLE "learning_records" ADD COLUMN IF NOT EXISTS "timed_correct" integer DEFAULT 0 NOT NULL;
@@ -83,7 +89,7 @@ export async function autoMigrate(target: string | import('@electric-sql/pglite'
       END $$;
 
       DO $$ BEGIN
-        CREATE TYPE "public"."portal_type" AS ENUM('lesson', 'quiz', 'exam', 'mistake_clinic', 'review', 'challenge', 'practice', 'diagnostic', 'mastery_check', 'image', 'document', 'voice');
+        CREATE TYPE "public"."portal_type" AS ENUM('lesson', 'quiz', 'exam', 'mistake_clinic', 'review', 'challenge', 'practice', 'diagnostic', 'mastery_check', 'image', 'document', 'voice', 'mock_exam', 'speed_drill');
       EXCEPTION WHEN duplicate_object THEN null;
       END $$;
 

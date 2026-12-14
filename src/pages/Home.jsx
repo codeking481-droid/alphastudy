@@ -1,14 +1,18 @@
 import React, { useState, useEffect, useRef, useCallback } from "react";
 import { Link } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
-import { Sparkles, Volume2, VolumeX, Notebook, Menu, History, Trash2, Plus, Timer, Gauge } from "lucide-react";
+import { Sparkles, Volume2, VolumeX, Notebook, Menu, History, Trash2, Plus, Timer, Gauge, LogOut } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from "@/components/ui/sheet";
 import ChatMessage from "@/components/alpha/ChatMessage";
+import StudyHud from "@/components/alpha/StudyHud";
+import DailyMission from "@/components/alpha/DailyMission";
+import { nextActionStep, oneMoreLabel } from "@/lib/vision";
+import { celebrate, shouldCelebrateSession, studyXp, levelUpBetween } from "@/lib/fun";
 import ChatInput from "@/components/alpha/ChatInput";
 import PortalRouter from "@/components/portals/PortalRouter";
-import { getAlphaResponse, analyzeResult, welcomeBack } from "@/lib/alphaEngine";
+import { getAlphaResponse, analyzeResult, welcomeBack, isAllowedPortalAction } from "@/lib/alphaEngine";
 import { buildEvidenceReport } from "@/lib/report";
 import {
   loadLearningState, recordAttempt, markLearningStarted, buildMemorySummary,
@@ -20,10 +24,15 @@ import {
 } from "@/lib/diagnostic";
 import { speak } from "@/lib/voice";
 import { db } from "@/api/alphaClient";
+import { hasApi } from "@/lib/apiConfig";
+import { useAuth } from "@/lib/AuthContext";
+import { useNavigate } from "react-router-dom";
+import { toast } from "@/components/ui/use-toast";
 
-const API_BASE = import.meta.env.VITE_API_URL || '';
-const HAS_API = !!API_BASE;
-const learningOpts = () => ({ db: HAS_API ? db : null });
+// Same-origin production has an API even though VITE_API_URL is unset —
+// hasApi() probes /api/health once (see lib/apiConfig.js). The old
+// `HAS_API = !!VITE_API_URL` disabled all server persistence in prod.
+const learningOpts = async () => ({ db: (await hasApi()) ? db : null });
 
 // ── Local Storage Helpers (conversation only; learning evidence lives in
 //    learning.js — one persistence path, API source of truth + cache) ────
@@ -100,7 +109,7 @@ function diagnosticAction(subject, exam, records) {
     difficulty: "intermediate", assessmentMode: "diagnostic",
     diagnosticQueue: queue,
     title: `Diagnostic — ${subject} (${queue.length} concepts, ${queue.length * first.question_count} questions)`,
-    cta: "Start diagnostic",
+    cta: "Start diagnostic · find your level",
   };
 }
 
@@ -111,7 +120,7 @@ function reviewAction(step) {
     question_count: 8, duration_minutes: 10,
     difficulty: "intermediate", assessmentMode: "review",
     title: `Review first — ${step.concept}${step.overdueDays ? ` (${step.overdueDays}d overdue)` : ""}`,
-    cta: "Review now",
+    cta: "Review now · lock it in",
   };
 }
 
@@ -125,14 +134,14 @@ function mockExamAction(records) {
     type: "portal", portal: "mock_exam",
     exam: "JAMB", subjects: ["Use of English", "Mathematics", "Chemistry", "Physics"],
     seenQuestions: seenQuestionsOf(records),
-    title: "Full CBT mock exam", cta: "Start mock",
+    title: "Full CBT mock exam", cta: "Start mock · 180 questions, /400",
   };
 }
 function speedDrillAction(records) {
   return {
     type: "portal", portal: "speed_drill",
     exam: "JAMB", seenQuestions: seenQuestionsOf(records),
-    title: "Speed drill", cta: "Start drill",
+    title: "Speed drill", cta: "Start drill · beat the clock",
   };
 }
 
@@ -144,9 +153,46 @@ function lessonAction(exam, subject, concept, title) {
   };
 }
 
+// Vision loop: turn a nextActionStep (vision.js — due review → weakest
+// attempted → next unlocked concept) into a launchable portal action.
+// Practice/review rounds are tutor-enabled question sets; a brand-new
+// concept starts with its lesson.
+function stepAction(step, seenQuestions = []) {
+  if (!step?.concept) return null;
+  if (step.kind === "learn") {
+    return {
+      ...lessonAction(step.exam, step.subject, step.concept),
+      cta: oneMoreLabel(step),
+    };
+  }
+  const portal = step.kind === "review" ? "review" : "practice";
+  return {
+    type: "portal", portal,
+    concept: step.concept, subject: step.subject, exam: step.exam || "JAMB",
+    question_count: 8, difficulty: "intermediate", assessmentMode: portal,
+    seenQuestions,
+    title: step.kind === "review"
+      ? `Review — ${step.concept}${step.overdueDays ? ` (${step.overdueDays}d overdue)` : ""}`
+      : `Practice — ${step.concept} (weakest right now)`,
+    cta: oneMoreLabel(step),
+  };
+}
+
+// The guaranteed one-more-round action after a session, so results never
+// dead-end waiting on the AI: weakest due/next concept, excluding the
+// concept just finished (unless it is due for review).
+function oneMoreAction(records, dueReviews, excludeCfg = null) {
+  const excludeKey = excludeCfg?.subject && excludeCfg?.concept
+    ? `${excludeCfg.subject}::${excludeCfg.concept}` : null;
+  const step = nextActionStep(records || [], { dueReviews: dueReviews || [], excludeKey });
+  return stepAction(step, seenQuestionsOf(records));
+}
+
 // Map an AI action+config to the portal ActionCard shape.
 function mapAiAction(res, fallback = {}) {
   if (!res?.action || res.action === "null") return null;
+  // Allowlist: an invented/injected portal name never reaches the router.
+  if (!isAllowedPortalAction(res.action)) return null;
   if (typeof res.action === "object" && res.action.type === "portal") return res.action;
   if (typeof res.action !== "string") return null;
   const cfg = res.action_config || {};
@@ -193,30 +239,51 @@ export default function Home() {
   const [learningRecords, setLearningRecords] = useState([]);
   const [activeMission, setActiveMission] = useState(null);
   const [historyOpen, setHistoryOpen] = useState(false);
+  const [savedNoteKeys, setSavedNoteKeys] = useState(() => new Set());
+  const { logout } = useAuth();
+  const navigate = useNavigate();
   const scrollRef = useRef(null);
+  const messageRefs = useRef({});
   const welcomedRef = useRef(false);
   const diagnosticRef = useRef(null); // { queue: [...remaining], results: [...] }
 
+  // Show the message FIRST; persistence is background and can never
+  // block (or silently swallow) the UI. Server field is noteOffer
+  // (camelCase) — note_offer was dropped by the API schema.
   const pushAlpha = useCallback(async (content, extra = {}) => {
     const msg = makeMsg("alpha", content, extra);
-    if (HAS_API) {
-      try { await db.entities.ConversationMessage.create({ role: "alpha", content, action: msg.action || null, note_offer: msg.note_offer || null, report: msg.report || null, kind: "message" }); } catch {}
-    }
     setMessages((m) => { const next = [...m, msg]; saveLocal(next); return next; });
+    hasApi().then((api) => {
+      if (!api) return;
+      return db.entities.ConversationMessage.create({
+        role: "alpha", content, action: msg.action || null,
+        noteOffer: msg.note_offer || null, report: msg.report || null, kind: "message",
+      });
+    }).catch((e) => console.warn("Conversation persist failed (kept locally):", e?.message));
     return msg;
   }, []);
 
   // ── Load Messages + learning state (reconciled: API truth, cache fallback)
   const loadMessages = useCallback(async () => {
     try {
-      const state = await loadLearningState(learningOpts()).catch(() => ({ records: [], mistakes: [], dueReviews: [] }));
+      const state = await loadLearningState(await learningOpts()).catch(() => ({ records: [], mistakes: [], dueReviews: [] }));
       setLearningRecords(state.records);
       setDueReviews(state.dueReviews);
 
       let list = [];
-      if (HAS_API) {
-        try { list = await db.entities.ConversationMessage.list("created_date", 200); }
-        catch { list = loadLocal(); }
+      if (await hasApi()) {
+        try {
+          // Newest 200 first (desc), then reverse to chronological.
+          // Ascending+limit loaded the OLDEST 200 forever once a
+          // student passed 200 messages.
+          const rows = await db.entities.ConversationMessage.list("-created_date", 200);
+          list = (rows || []).slice().reverse().map((r) => ({
+            ...r,
+            createdAt: r.createdAt || r.created_at || r.created_date || new Date().toISOString(),
+            // Server returns camelCase; the UI shape is note_offer.
+            note_offer: r.note_offer ?? r.noteOffer ?? null,
+          }));
+        } catch { list = loadLocal(); }
       } else {
         list = loadLocal();
       }
@@ -228,10 +295,10 @@ export default function Home() {
         const greeting = makeMsg("alpha",
           "Hi, I'm **Alpha** — your personal learning orchestrator. 🌟\n\nBefore we start teaching, I need to see where you actually are. This **Mathematics diagnostic** samples every topic — a few questions per concept — so we build your path from evidence, not guessing.\n\nPreparing for a different subject first? Just say so (e.g. *\"Physics\"*). Want to skip it? Say *\"skip diagnostic\"*.",
           { action });
-        if (HAS_API) {
-          try { await db.entities.ConversationMessage.create({ role: "alpha", content: greeting.content, action, kind: "message" }); } catch {}
-        }
         setMessages([greeting]);
+        hasApi().then((api) => api && db.entities.ConversationMessage.create(
+          { role: "alpha", content: greeting.content, action, kind: "message" }
+        )).catch(() => {});
         saveLocal([greeting]);
       } else {
         setMessages(list);
@@ -284,10 +351,11 @@ export default function Home() {
     const userMsg = makeMsg("user", text, { attachments });
     const afterUser = [...messages, userMsg];
     setMessages(afterUser);
-    saveLocal(afterUser);
-    if (HAS_API) {
-      try { await db.entities.ConversationMessage.create({ role: "user", content: text, attachments, kind: "message" }); } catch {}
-    }
+    // Never persist data-URL attachments (multi-MB) to localStorage/DB.
+    saveLocal(afterUser.map((m) => ({ ...m, attachments: [] })));
+    hasApi().then((api) => api && db.entities.ConversationMessage.create(
+      { role: "user", content: text, attachments: [], kind: "message" }
+    )).catch(() => {});
 
     // Deterministic gates (not just display): overdue weak review and
     // diagnostic-for-new-subject come before new content / free chat,
@@ -340,96 +408,114 @@ export default function Home() {
     if (action.diagnosticQueue?.length) {
       diagnosticRef.current = { queue: action.diagnosticQueue.slice(1), results: [] };
     }
-    let sessionId = String(Date.now());
-    if (HAS_API) {
-      try {
-        const session = await db.entities.PortalSession.create({
-          portal_type: action.portal, concept: action.concept, config: action, status: "active",
-        });
-        sessionId = session.id;
-      } catch {}
-    }
-    setActivePortal({ type: action.portal, config: action, sessionId });
+    // Open the portal immediately — session-row creation is background
+    // bookkeeping and must never delay (or block) the student.
+    const sessionId = String(Date.now());
+    // launchKey keys the portal transition/remount per launch. It must
+    // NOT be sessionId: that is swapped for the server id in the
+    // background below, which would remount a live portal mid-session.
+    setActivePortal({ type: action.portal, config: action, sessionId, launchKey: sessionId });
+    // Server enum has no mock_exam/speed_drill; store nearest value and
+    // keep the real portal name inside config.
+    const enumType = { mock_exam: "exam", speed_drill: "practice" }[action.portal] || action.portal;
+    hasApi().then(async (api) => {
+      if (!api) return;
+      const session = await db.entities.PortalSession.create({
+        portalType: enumType, concept: action.concept, config: action, status: "active",
+      });
+      if (session?.id) {
+        setActivePortal((cur) => (cur && cur.sessionId === sessionId ? { ...cur, sessionId: session.id } : cur));
+      }
+    }).catch((e) => console.warn("PortalSession create failed:", e?.message));
   };
 
   const handleAction = async (action) => {
     if (!action || action.type !== "portal") return;
 
-    let missionState = activeMission;
     if (action.mission) {
-      missionState = {
+      // Local mission shape stays snake_case (UI reads it); the API
+      // payload is camelCase (totalMinutes/currentStep) or the server
+      // silently drops those fields.
+      const missionState = {
         id: String(Date.now()), goal: action.mission.goal, exam: action.exam,
-        deadline: action.mission.deadline, total_minutes: action.mission.total_minutes,
+        deadline: action.mission.deadline,
+        total_minutes: action.mission.total_minutes ?? action.mission.totalMinutes,
         steps: action.mission.steps, current_step: 0, status: "active",
       };
-      if (HAS_API) {
-        try {
-          const created = await db.entities.Mission.create({
-            goal: missionState.goal, exam: missionState.exam, deadline: missionState.deadline,
-            total_minutes: missionState.total_minutes, steps: missionState.steps,
-            current_step: 0, status: "active",
-          });
-          missionState.id = created.id;
-        } catch {}
-      }
       setActiveMission(missionState);
+      hasApi().then(async (api) => {
+        if (!api) return;
+        const created = await db.entities.Mission.create({
+          goal: missionState.goal, exam: missionState.exam, deadline: missionState.deadline,
+          totalMinutes: missionState.total_minutes, steps: missionState.steps,
+          currentStep: 0, status: "active",
+        });
+        if (created?.id) setActiveMission((cur) => (cur && cur.id === missionState.id ? { ...cur, id: created.id } : cur));
+      }).catch((e) => console.warn("Mission create failed:", e?.message));
     }
     await launchPortal(action);
   };
 
-  // ── Portal Complete: ONE persistence path via learning.js recordAttempt ──
+  // ── Portal Complete ─────────────────────────────────────────────
+  // ORDER IS THE FIX: close the portal and show the result FIRST.
+  // Persistence (recordAttempt, PortalSession/Mission updates) runs in
+  // the background with its own catch + toast — it can never trap the
+  // student in a finished exam again (the 60s-CBT Submit bug: this
+  // function used to await recordAttempt before setActivePortal(null),
+  // and QuestionRunner had already latched its submit guard).
   const handlePortalComplete = async (result) => {
-    const cfg = activePortal.config;
-    const portalType = activePortal.type;
-    let outcome = null;
-    let prevRecord = null;
-
-    if (result.learned && cfg.concept) {
-      await markLearningStarted(cfg, learningOpts()).catch(() => {});
-    } else if (!result.aborted && result.evidence_recorded) {
-      // Mock/drill portals recorded per-concept timed evidence themselves;
-      // just refresh local state so due reviews/badges reflect it.
-      const state = await loadLearningState(learningOpts()).catch(() => null);
-      if (state) {
-        setLearningRecords(state.records);
-        setDueReviews(state.dueReviews);
-      }
-    } else if (!result.aborted && cfg.concept && (result.total || 0) > 0) {
-      outcome = await recordAttempt(cfg, result, { ...learningOpts(), portalType });
-      prevRecord = outcome.prevRecord;
-      setLearningRecords(outcome.records);
-      setDueReviews(outcome.dueReviews);
-    }
-
+    const portal = activePortal;
+    if (!portal) return;
+    const cfg = portal.config;
+    const portalType = portal.type;
+    const prevRecord = learningRecords.find(
+      (r) => recordKey(r.exam, r.subject, r.concept) === recordKey(cfg.exam, cfg.subject, cfg.concept)
+    ) || null;
     const evidence = buildEvidenceReport(cfg, result, prevRecord);
+    const sessionLabel = result.summary_label || cfg.concept || cfg.title || portalType;
+    // FUN: XP before this session, so a level-up can be spotted once the
+    // evidence lands (records are the source of truth — see lib/fun.js).
+    const xpBefore = studyXp(learningRecords);
+    const watchLevelUp = (persistedPromise) => {
+      if (result.aborted) return;
+      Promise.resolve(persistedPromise).then((outcome) => {
+        if (!outcome?.records) return;
+        const up = levelUpBetween(xpBefore, studyXp(outcome.records));
+        if (up) {
+          celebrate("levelup");
+          toast({
+            title: `🎉 Level up! Lv ${up.level} — ${up.title}`,
+            description: up.isMax
+              ? "Top level. Now prove it in a full mock."
+              : `${up.xpForNextLevel} XP to Lv ${up.level + 1} (${up.nextTitle}). Keep going.`,
+          });
+        }
+      }).catch(() => {});
+    };
 
-    if (HAS_API) {
-      try { await db.entities.PortalSession.update(activePortal.sessionId, { status: "completed", result }); } catch {}
-    }
-
-    // Mission steps advance only on a real pass — no name-match free pass.
+    // Mission advance is decided synchronously from the result.
     let missionState = activeMission;
+    let missionUpdate = null;
     if (activeMission) {
       const step = activeMission.steps && activeMission.steps[activeMission.current_step];
       if (step && step.concept === cfg.concept && (result.learned || (result.score || 0) >= 80)) {
         const nextStep = activeMission.current_step + 1;
         const done = nextStep >= (activeMission.steps?.length || 0);
         missionState = done ? null : { ...activeMission, current_step: nextStep };
+        missionUpdate = { id: activeMission.id, currentStep: nextStep, status: done ? "completed" : "active" };
         setActiveMission(missionState);
-        if (HAS_API) {
-          try { await db.entities.Mission.update(activeMission.id, { current_step: nextStep, status: done ? "completed" : "active" }); } catch {}
-        }
       }
     }
 
-    // Diagnostic queue: move straight to the next sampled concept; at the
-    // end, analyse deterministically and repair missing prerequisites first.
+    // Diagnostic queue: next sampled concept opens immediately; the
+    // finished concept's evidence persists in the background.
     if (portalType === "diagnostic" && diagnosticRef.current && !result.aborted) {
       const diag = diagnosticRef.current;
       diag.results.push({ concept: cfg.concept, subject: cfg.subject, exam: cfg.exam || "JAMB", result });
       const next = diag.queue.shift();
+      watchLevelUp(persistPortalResult({ cfg, portalType, result, sessionId: portal.sessionId, missionUpdate }));
       if (next) {
-        await launchPortal({
+        launchPortal({
           type: "portal", portal: "diagnostic", concept: next.concept,
           subject: next.subject, exam: next.exam, question_count: next.question_count,
           duration_minutes: 5, difficulty: "intermediate", assessmentMode: "diagnostic",
@@ -447,7 +533,7 @@ export default function Home() {
           question_count: pr.question_count || 2,
         })));
         const probe = diag.queue.shift();
-        await launchPortal({
+        launchPortal({
           type: "portal", portal: "diagnostic", concept: probe.concept,
           subject: probe.subject, exam: probe.exam, question_count: probe.question_count,
           duration_minutes: 5, difficulty: "beginner", assessmentMode: "diagnostic",
@@ -465,23 +551,83 @@ export default function Home() {
       } else if (analysis.nextStep?.concept) {
         action = lessonAction(cfg.exam, analysis.nextStep.subject, analysis.nextStep.concept);
       }
+      // No weak concept found still gets an obvious next round, not a dead end.
+      if (!action) action = oneMoreAction(learningRecords, dueReviews);
       await pushAlpha(
         `Diagnostic done. ${buildDiagnosticSummary(analysis)}\n\n` +
-        (action
+        (action?.portal === "lesson"
           ? `We start by repairing the foundation: **${action.concept}**.`
-          : "No weak concepts found — tell me which subject to push next."),
+          : action
+            ? `Your next round is ready: **${action.concept}**.`
+            : "No weak concepts found — tell me which subject to push next."),
         { action, report: evidence });
       return;
     }
     if (result.aborted) diagnosticRef.current = null;
 
+    // 1) Close the portal + show the result NOW.
     setActivePortal(null);
+    if (!result.aborted && result.total > 0) {
+      toast({
+        title: `${sessionLabel}: ${result.correct ?? 0}/${result.total} (${result.score}%)`,
+        description: "Result recorded — Alpha is working out your next step.",
+      });
+    } else if (result.learned) {
+      toast({ title: `Lesson done — ${sessionLabel}`, description: "Alpha is working out your next step." });
+    }
 
-    // Deterministic forcing after a session: failure → repair (prerequisite
-    // first); overdue weak elsewhere → review before new content. These do
-    // not depend on the AI being reachable.
-    const recordsNow = outcome?.records || learningRecords;
-    if (!result.aborted && !result.learned && (result.score ?? 100) < 50 && cfg.concept) {
+    // FUN: small confetti for a strong session. Mock/drill already
+    // celebrated (or not) on their report screens — no double burst.
+    if (portalType !== "mock_exam" && portalType !== "speed_drill" &&
+        shouldCelebrateSession(result.score, result.total)) {
+      celebrate("session");
+    }
+
+    // 2) Persist in the background (never blocks, failures toast).
+    const persisted = persistPortalResult({
+      cfg, portalType, result, sessionId: portal.sessionId, missionUpdate,
+    });
+    watchLevelUp(persisted);
+
+    // Explicit one-more-round choice from a drill/mock report ("Run it
+    // back" / weakest-concept round): honour it immediately — evidence
+    // persists in the background, seen questions are excluded so the
+    // rerun is fresh questions, not a memorised repeat.
+    if (!result.aborted && result.follow_up) {
+      const fu = result.follow_up;
+      const seen = [...new Set([
+        ...seenQuestionsOf(learningRecords),
+        ...(fu.seenQuestions || []),
+      ])].slice(-2000);
+      let followAction = null;
+      if (fu.kind === "speed_drill") {
+        followAction = {
+          ...speedDrillAction(learningRecords),
+          subject: fu.subject || cfg.subject,
+          concept: fu.concept || cfg.concept,
+          question_count: fu.question_count || cfg.question_count,
+          seenQuestions: seen,
+          title: `Speed drill — run it back${fu.subject ? ` (${fu.subject})` : ""}`,
+          cta: "Run it back",
+        };
+      } else if (fu.concept && fu.subject) {
+        followAction = stepAction(
+          { kind: "practice", concept: fu.concept, subject: fu.subject, exam: cfg.exam || "JAMB" },
+          seen
+        );
+      }
+      if (followAction) {
+        await pushAlpha(
+          `Locked in: **${sessionLabel}** (${result.score}%). Straight into the next round — **${followAction.concept || followAction.subject || "speed drill"}**. This is how 398 is built: one more round, every time.`,
+          { report: evidence });
+        await launchPortal(followAction);
+        return;
+      }
+    }
+
+    // 3) Deterministic forcing: failure → repair (prerequisite first);
+    // overdue weak elsewhere → review before new content. No AI needed.
+    if (!result.aborted && !result.learned && (result.score ?? 100) < 50 && cfg.concept && result.total > 0) {
       const analysis = analyzeDiagnosticResults(
         [{ concept: cfg.concept, subject: cfg.subject, exam: cfg.exam || "JAMB", result }], cfg.exam || "JAMB");
       const repair = analysis.nextStep?.type === "prerequisite_repair"
@@ -496,25 +642,42 @@ export default function Home() {
         { action: repair, report: evidence });
       return;
     }
-    const step = deterministicNextStep(recordsNow, {
+    const step = deterministicNextStep(learningRecords, {
       excludeKey: recordKey(cfg.exam, cfg.subject, cfg.concept),
     });
-    const sessionLabel = result.summary_label || cfg.concept || cfg.title || portalType;
-    if (step && step.reason === "overdue_weak") {
+    if (!result.aborted && step && step.reason === "overdue_weak") {
       await pushAlpha(
         `Good work on **${sessionLabel}** (${result.score}%). Next is non-negotiable review: **${step.concept}** is ${step.overdueDays}d overdue and still weak. Say *"skip review"* to override.`,
         { action: reviewAction(step), report: evidence });
       return;
     }
+    if (result.aborted) {
+      await pushAlpha("No problem — we stopped there. Nothing was marked as learned. Tell me when you're ready to continue.", { report: evidence });
+      return;
+    }
+    if (result.fallback) {
+      await pushAlpha(
+        `That was only the offline map for **${cfg.concept}** — Alpha AI couldn't be reached, so I haven't marked it learned. Retry the real lesson when your connection is back.`,
+        { action: lessonAction(cfg.exam, cfg.subject, cfg.concept), report: evidence });
+      return;
+    }
 
+    // 4) AI narration of the next step (thinking dots, portal already closed).
     setThinking(true);
     try {
-      const memorySummary = buildMemorySummary({ records: recordsNow, mistakes: outcome?.mistakes || [] }, outcome?.dueReviews || dueReviews);
+      const outcome = await persisted.catch(() => null);
+      const recordsNow = outcome?.records || learningRecords;
+      const memorySummary = buildMemorySummary(
+        { records: recordsNow, mistakes: outcome?.mistakes || [] },
+        outcome?.dueReviews || dueReviews);
       const res = await analyzeResult({
         portalType, concept: cfg.concept || sessionLabel, results: result, history: [],
         config: cfg, result, evidence, memorySummary, mission: missionState,
       });
-      const nextAction = mapAiAction(res, cfg);
+      // AI suggestion wins when it offers one; otherwise the deterministic
+      // weakest-due/next round guarantees results never dead-end.
+      const nextAction = mapAiAction(res, cfg) ||
+        oneMoreAction(recordsNow, outcome?.dueReviews || dueReviews, cfg);
       const note2 = res.note_offer ? { content: res.reply, title: res.action_config?.concept || cfg.concept, concept: cfg.concept } : null;
       await pushAlpha(res.reply || "Nice work. What's next?", {
         action: nextAction, note_offer: note2, report: evidence,
@@ -522,31 +685,124 @@ export default function Home() {
       if (ttsOn) speak(res.reply);
     } catch (e) {
       console.error("Post-portal analysis error:", e);
+      const outcome = await persisted.catch(() => null);
       await pushAlpha(`Session recorded: **${sessionLabel}** — ${result.score}%` +
-        (outcome ? `, mastery now ${outcome.record.mastery_score}% (${outcome.record.status}), next review ${new Date(outcome.record.next_review).toLocaleDateString()}.` : "."),
-        { report: evidence });
+        (outcome?.record ? `, mastery now ${outcome.record.mastery_score}% (${outcome.record.status}), next review ${new Date(outcome.record.next_review).toLocaleDateString()}.` : "."),
+        {
+          report: evidence,
+          action: oneMoreAction(outcome?.records || learningRecords,
+            outcome?.dueReviews || dueReviews, cfg),
+        });
     } finally {
       setThinking(false);
     }
   };
 
-  const handlePortalExit = async () => {
+  // Background persistence for a completed portal. Returns the
+  // recordAttempt outcome (or null); NEVER rejects into the UI path —
+  // failures are logged + toasted, local cache still holds the evidence.
+  const persistPortalResult = ({ cfg, portalType, result, sessionId, missionUpdate }) => {
+    const run = (async () => {
+      let outcome = null;
+      const opts = await learningOpts();
+      if (result.learned && cfg.concept) {
+        await markLearningStarted(cfg, opts).catch(() => {});
+      } else if (!result.aborted && result.evidence_recorded) {
+        // Mock/drill recorded per-concept timed evidence themselves.
+        const state = await loadLearningState(opts).catch(() => null);
+        if (state) {
+          setLearningRecords(state.records);
+          setDueReviews(state.dueReviews);
+          outcome = { records: state.records, mistakes: state.mistakes, dueReviews: state.dueReviews };
+        }
+      } else if (!result.aborted && cfg.concept && (result.total || 0) > 0) {
+        outcome = await recordAttempt(cfg, result, { ...opts, portalType });
+        setLearningRecords(outcome.records);
+        setDueReviews(outcome.dueReviews);
+        if (opts.db && outcome.persisted !== "api") {
+          toast({
+            title: "Saved on this device",
+            description: "Couldn't reach the server just now — your result is kept locally and will sync on a later session.",
+          });
+        }
+      }
+      if (await hasApi()) {
+        if (sessionId) {
+          await db.entities.PortalSession.update(sessionId, { status: "completed", result })
+            .catch((e) => console.warn("PortalSession update failed:", e?.message));
+        }
+        if (missionUpdate?.id) {
+          await db.entities.Mission.update(missionUpdate.id, {
+            currentStep: missionUpdate.currentStep, status: missionUpdate.status,
+          }).catch((e) => console.warn("Mission update failed:", e?.message));
+        }
+      }
+      return outcome;
+    })();
+    run.catch((e) => {
+      console.error("Portal persistence failed:", e);
+      toast({
+        title: "Result kept on this device",
+        description: "Saving to the server hit a snag — your score above is still exact.",
+        variant: "destructive",
+      });
+    });
+    return run;
+  };
+
+  const handlePortalExit = () => {
     diagnosticRef.current = null;
-    if (HAS_API && activePortal?.sessionId) {
-      try { await db.entities.PortalSession.update(activePortal.sessionId, { status: "abandoned" }); } catch {}
+    const sessionId = activePortal?.sessionId;
+    setActivePortal(null); // close first; bookkeeping in background
+    if (sessionId) {
+      hasApi().then((api) => api && db.entities.PortalSession.update(sessionId, { status: "abandoned" }))
+        .catch(() => {});
     }
-    setActivePortal(null);
+  };
+
+  const noteKeyOf = (note) => {
+    const o = typeof note === 'string' ? { title: 'Alpha note', content: note } : (note || {});
+    return `${o.title || ''}::${String(o.content || '').slice(0, 200)}`;
   };
 
   const handleSaveNote = async (note) => {
     const noteObj = typeof note === 'string' ? { title: 'Alpha note', content: note, concept: 'General' } : note;
+    const key = noteKeyOf(note);
+    if (savedNoteKeys.has(key)) {
+      toast({ title: "Already saved", description: "That note is already in My Notes." });
+      return;
+    }
+    const entry = {
+      id: String(Date.now()), title: noteObj.title || 'Note',
+      content: noteObj.content || String(noteObj),
+      concept: noteObj.concept || 'General', createdAt: new Date().toISOString(),
+    };
+    let localOk = false;
     try {
       const notes = JSON.parse(localStorage.getItem("alpha_notes") || "[]");
-      notes.push({ id: String(Date.now()), title: noteObj.title || 'Note', content: noteObj.content || String(noteObj), concept: noteObj.concept || 'General', createdAt: new Date().toISOString() });
-      localStorage.setItem("alpha_notes", JSON.stringify(notes));
+      if (!notes.some((n) => noteKeyOf(n) === key)) {
+        notes.push(entry);
+        localStorage.setItem("alpha_notes", JSON.stringify(notes));
+      }
+      localOk = true;
     } catch {}
-    if (HAS_API) {
-      try { await db.entities.Note.create({ title: noteObj.title || 'Alpha note', content: noteObj.content || String(noteObj), concept: noteObj.concept || 'General' }); } catch {}
+    let serverOk = false;
+    if (await hasApi()) {
+      try {
+        await db.entities.Note.create({ title: entry.title, content: entry.content, concept: entry.concept });
+        serverOk = true;
+      } catch (e) {
+        console.warn("Note server save failed:", e?.message);
+      }
+    }
+    if (localOk || serverOk) {
+      setSavedNoteKeys((prev) => new Set(prev).add(key));
+      toast({
+        title: "Saved to My Notes",
+        description: serverOk ? "Synced to your account." : "Saved on this device.",
+      });
+    } else {
+      toast({ title: "Could not save note", description: "Storage is unavailable right now — try again.", variant: "destructive" });
     }
   };
 
@@ -557,18 +813,58 @@ export default function Home() {
       setHistoryOpen(false);
     }
   };
-  const handleClearHistory = () => {
-    if (confirm('Clear all history? This cannot be undone.')) {
-      localStorage.removeItem(STORAGE_KEY);
-      localStorage.removeItem('alpha_memory');
-      localStorage.removeItem('alpha_learning_records_v1');
-      localStorage.removeItem('alpha_learning_mistakes_v1');
-      setMessages([]);
-      setLearningRecords([]);
-      setDueReviews([]);
-      setHistoryOpen(false);
-      loadMessages();
+  const handleClearHistory = async () => {
+    const api = await hasApi();
+    const scope = api
+      ? 'Clear all history on this device AND your account? This cannot be undone.'
+      : 'Clear history on this device? This cannot be undone.';
+    if (!confirm(scope)) return;
+    localStorage.removeItem(STORAGE_KEY);
+    localStorage.removeItem('alpha_memory');
+    localStorage.removeItem('alpha_learning_records_v1');
+    localStorage.removeItem('alpha_learning_mistakes_v1');
+    setMessages([]);
+    setLearningRecords([]);
+    setDueReviews([]);
+    setHistoryOpen(false);
+    if (api) {
+      // Entity API supports per-row delete; clear server conversation too
+      // (learning records on the server are kept — this is chat history).
+      try {
+        let rows = await db.entities.ConversationMessage.list("-created_date", 200);
+        while (rows?.length) {
+          await Promise.all(rows.map((r) => db.entities.ConversationMessage.delete(r.id).catch(() => {})));
+          if (rows.length < 200) break;
+          rows = await db.entities.ConversationMessage.list("-created_date", 200);
+        }
+        toast({ title: "History cleared", description: "Removed from this device and your account." });
+      } catch (e) {
+        toast({
+          title: "Cleared on this device",
+          description: "Server history could not be fully deleted — it may reappear on reload.",
+          variant: "destructive",
+        });
+      }
     }
+    loadMessages();
+  };
+
+  const handleLogout = () => {
+    logout();
+    navigate("/login");
+  };
+
+  const jumpToMessage = (id) => {
+    setHistoryOpen(false);
+    // Let the sheet close, then scroll the message into view + flash it.
+    setTimeout(() => {
+      const el = messageRefs.current[id];
+      if (el) {
+        el.scrollIntoView({ behavior: "smooth", block: "center" });
+        el.classList.add("ring-2", "ring-indigo-400", "rounded-2xl");
+        setTimeout(() => el.classList.remove("ring-2", "ring-indigo-400", "rounded-2xl"), 1600);
+      }
+    }, 250);
   };
 
   return (
@@ -593,7 +889,6 @@ export default function Home() {
               Mission · {Math.min((activeMission.current_step || 0) + 1, activeMission.steps.length)}/{activeMission.steps.length}
             </Badge>
           )}
-          {dueReviews.length > 0 && <Badge variant="secondary">{dueReviews.length} due for review</Badge>}
           <button className="h-8 px-2 inline-flex items-center rounded-md text-sm hover:bg-accent transition" title="Speed drill — train at real UTME pace"
             onClick={() => handleAction(speedDrillAction(learningRecords))}>
             <Gauge className="w-4 h-4" /><span className="hidden sm:inline ml-1">Drill</span>
@@ -610,24 +905,57 @@ export default function Home() {
               <Notebook className="w-4 h-4" />
             </Button>
           </Link>
+          <Button variant="ghost" size="icon" onClick={handleLogout} title="Log out" aria-label="Log out">
+            <LogOut className="w-4 h-4" />
+          </Button>
         </div>
       </header>
 
+      {!activePortal && <StudyHud records={learningRecords} dueCount={dueReviews.length} />}
+      {!activePortal && !loading && (
+        <DailyMission
+          records={learningRecords}
+          dueReviews={dueReviews}
+          onLaunchStep={(step) => handleAction(stepAction(step, seenQuestionsOf(learningRecords)))}
+        />
+      )}
+
       <div className="flex-1 relative overflow-hidden">
-        <AnimatePresence mode="wait">
+        <AnimatePresence mode="wait" initial={false}>
           {activePortal ? (
-            <motion.div key="portal" initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -20 }} className="absolute inset-0 overflow-y-auto">
+            <motion.div
+              key={`portal-${activePortal.launchKey || activePortal.type}`}
+              initial={{ opacity: 0, y: 24 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -16 }}
+              transition={{ duration: 0.24, ease: "easeOut" }}
+              className="absolute inset-0 overflow-y-auto"
+            >
               <PortalRouter portal={activePortal} onComplete={handlePortalComplete} onExit={handlePortalExit} />
             </motion.div>
           ) : (
-            <motion.div key="chat" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="absolute inset-0 flex flex-col">
+            <motion.div
+              key="chat"
+              initial={{ opacity: 0, y: 12 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -8 }}
+              transition={{ duration: 0.22, ease: "easeOut" }}
+              className="absolute inset-0 flex flex-col"
+            >
               <div ref={scrollRef} className="flex-1 overflow-y-auto overscroll-contain">
                 <div className="max-w-3xl mx-auto px-3 sm:px-4 py-4 sm:py-6 space-y-4 sm:space-y-5">
                   {loading ? (
                     <div className="text-center text-muted-foreground">Loading…</div>
                   ) : (
                     messages.map((m) => (
-                      <ChatMessage key={m.id} message={m} onAction={handleAction} onSaveNote={handleSaveNote} />
+                      <div key={m.id} ref={(el) => { messageRefs.current[m.id] = el; }}>
+                        <ChatMessage
+                          message={m}
+                          onAction={handleAction}
+                          onSaveNote={handleSaveNote}
+                          noteSaved={m.note_offer ? savedNoteKeys.has(noteKeyOf(m.note_offer)) : false}
+                        />
+                      </div>
                     ))
                   )}
                   {thinking && <AlphaThinking />}
@@ -649,18 +977,21 @@ export default function Home() {
           </SheetHeader>
           <div className="flex gap-2 p-3 border-b">
             <Button size="sm" className="flex-1" onClick={handleNewChat}><Plus className="w-4 h-4 mr-1" /> New chat</Button>
-            <Button size="sm" variant="outline" onClick={handleClearHistory} title="Clear history"><Trash2 className="w-4 h-4" /></Button>
+            <Button size="sm" variant="outline" onClick={handleClearHistory} title="Clear history (device + account when signed in to the server)"><Trash2 className="w-4 h-4 mr-1" /> Clear</Button>
           </div>
           <div className="flex-1 overflow-y-auto p-2 space-y-2">
             {messages.length === 0 ? <div className="text-sm text-muted-foreground p-4 text-center">No history yet</div> : messages.slice(-30).reverse().map((m) => (
-              <div key={m.id} className="rounded-lg border p-3 text-sm hover:bg-muted/50 cursor-pointer" onClick={() => setHistoryOpen(false)}>
+              <button key={m.id} type="button" className="w-full text-left rounded-lg border p-3 text-sm hover:bg-muted/50 cursor-pointer" onClick={() => jumpToMessage(m.id)} title="Jump to this message">
                 <div className="text-xs text-muted-foreground mb-1">{m.role === 'user' ? 'You' : 'Alpha'} · {new Date(m.createdAt).toLocaleTimeString()}</div>
                 <div className="line-clamp-2 text-xs leading-relaxed">{typeof m.content === 'string' ? m.content.slice(0, 120) : JSON.stringify(m.content).slice(0, 120)}</div>
-              </div>
+              </button>
             ))}
           </div>
-          <div className="p-3 border-t">
+          <div className="p-3 border-t space-y-2">
             <Link to="/notes" onClick={() => setHistoryOpen(false)} className="flex items-center gap-2 text-sm text-indigo-600 hover:underline"><Notebook className="w-4 h-4" /> View all notes</Link>
+            <button type="button" onClick={handleLogout} className="flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground">
+              <LogOut className="w-4 h-4" /> Log out
+            </button>
           </div>
         </SheetContent>
       </Sheet>
