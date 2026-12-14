@@ -15,6 +15,13 @@
       "when": 1797243700036,
       "tag": "0001_learning_evidence_columns",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797246284690,
+      "tag": "0002_portal_type_mock_exam_speed_drill",
+      "breakpoints": true
     }
   ]
 }

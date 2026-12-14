@@ -164,7 +164,7 @@ describe('Auth Routes', () => {
       expect(reply.send).toHaveBeenCalledWith(
         expect.objectContaining({
           success: false,
-          error: expect.stringContaining('6 characters'),
+          error: expect.stringContaining('8 characters'),
         }),
       );
     });
@@ -448,7 +448,7 @@ describe('Auth Routes', () => {
       expect(reply.send).toHaveBeenCalledWith(
         expect.objectContaining({
           success: false,
-          error: expect.stringContaining('6 characters'),
+          error: expect.stringContaining('8 characters'),
         }),
       );
     });

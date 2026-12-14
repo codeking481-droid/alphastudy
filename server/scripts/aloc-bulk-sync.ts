@@ -72,7 +72,7 @@ async function main() {
       if (params.search) url.searchParams.set('search', params.search);
       url.searchParams.set('limit', String(params.limit));
       if (params.page > 1) url.searchParams.set('page', String(params.page));
-      const res = await fetch(url, { headers: { 'X-API-Key': apiKey } });
+      const res = await fetch(url, { headers: { 'X-API-Key': apiKey }, signal: AbortSignal.timeout(20_000) });
       if (res.status === 429) throw new Error('ALOC rate limited (429); stop and retry later');
       if (!res.ok) throw new Error(`ALOC API error ${res.status}`);
       return res.json();

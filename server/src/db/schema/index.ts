@@ -56,6 +56,8 @@ export const portalTypeEnum = pgEnum('portal_type', [
   'image',
   'document',
   'voice',
+  'mock_exam',
+  'speed_drill',
 ]);
 
 export const portalSessionStatusEnum = pgEnum('portal_session_status', [

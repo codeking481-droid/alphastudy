@@ -30,7 +30,7 @@ export default function ForgotPassword() {
     <AuthLayout
       icon={Mail}
       title="Reset password"
-      subtitle="We'll send you a link to reset it"
+      subtitle="Request a password reset"
       footer={
         <Link to="/login" className="text-primary font-medium hover:underline">
           <ArrowLeft className="w-3 h-3 inline mr-1" />Back to log in
@@ -38,9 +38,15 @@ export default function ForgotPassword() {
       }
     >
       {sent ? (
-        <p className="text-sm text-foreground text-center">
-          If an account exists with that email, you'll receive a password reset link shortly.
-        </p>
+        <div className="text-sm text-foreground text-center space-y-3">
+          <p>Your reset request has been recorded.</p>
+          <p className="text-muted-foreground">
+            Honest heads-up: Alpha Study doesn't send reset emails yet, so
+            no email is coming. Contact the person who runs Alpha Study
+            with the email you registered with — they can issue your reset
+            link, which opens the reset page and works for 1 hour.
+          </p>
+        </div>
       ) : (
         <form onSubmit={handleSubmit} className="space-y-4">
           <div className="space-y-2">
@@ -67,9 +73,13 @@ export default function ForgotPassword() {
                 Sending...
               </>
             ) : (
-              "Send reset link"
+              "Request reset"
             )}
           </Button>
+          <p className="text-xs text-muted-foreground text-center">
+            Reset emails aren't switched on yet — after requesting, contact
+            the person who runs Alpha Study to get your reset link.
+          </p>
         </form>
       )}
     </AuthLayout>

@@ -72,11 +72,19 @@ export async function llmRateLimitMiddleware(
 const PRIMARY_MODEL = process.env.GROQ_MODEL || 'openai/gpt-oss-120b';
 const FALLBACK_MODELS = ['llama-3.3-70b-versatile', 'llama-3.1-8b-instant'];
 
+export const LLM_FETCH_TIMEOUT_MS = 30_000;
+// Input caps: a single invoke must not be able to spend unbounded quota.
+export const LLM_MAX_MESSAGES = 64;
+export const LLM_MAX_MESSAGE_CHARS = 32_000;
+export const LLM_MAX_TOTAL_CHARS = 100_000;
+const LLM_ROLES = new Set(['system', 'user', 'assistant']);
+
 async function callGroq(model: string, body: any, apiKey: string) {
   const res = await fetch(GROQ_API_URL, {
     method: 'POST',
     headers: { 'Authorization': `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
     body: JSON.stringify({ ...body, model }),
+    signal: AbortSignal.timeout(LLM_FETCH_TIMEOUT_MS),
   });
   const text = await res.text();
   return { res, text };
@@ -91,21 +99,47 @@ export async function llmRoutes(app: FastifyInstance) {
     async (request: FastifyRequest, reply: FastifyReply) => {
     const apiKey = process.env.GROQ_API_KEY;
     if (!apiKey) {
+      // Missing server config is "service unavailable", not a 500 crash:
+      // clients can show "AI is not set up yet" instead of an error.
       console.error('LLM proxy: GROQ_API_KEY not set');
-      return reply.status(500).send({ success: false, error: 'AI not configured. GROQ_API_KEY is missing on the server.' });
+      return reply.status(503).send({ success: false, error: 'AI is not configured on the server yet (missing GROQ_API_KEY).' });
     }
 
-    const body = (request.body as any) || {};
+    const rawBody = request.body as any;
+    if (!rawBody || typeof rawBody !== 'object' || Array.isArray(rawBody)) {
+      return reply.status(400).send({ success: false, error: 'prompt or messages array is required' });
+    }
+    const body = rawBody;
     const { prompt, messages, response_json_schema, temperature, max_tokens } = body;
 
     // Build messages array — accept either `messages` array or `prompt` string
     let chatMessages: any[] = [];
-    if (Array.isArray(messages) && messages.length > 0) {
-      chatMessages = messages.map((m: any) => ({
-        role: m.role || 'user',
-        content: typeof m.content === 'string' ? m.content : JSON.stringify(m.content),
-      }));
+    if (messages !== undefined && messages !== null) {
+      if (!Array.isArray(messages) || messages.length === 0) {
+        return reply.status(400).send({ success: false, error: 'messages must be a non-empty array' });
+      }
+      if (messages.length > LLM_MAX_MESSAGES) {
+        return reply.status(413).send({ success: false, error: `Too many messages (max ${LLM_MAX_MESSAGES})` });
+      }
+      let totalChars = 0;
+      for (const m of messages) {
+        if (!m || typeof m !== 'object' || typeof m.content !== 'string' ||
+            (m.role !== undefined && !LLM_ROLES.has(m.role))) {
+          return reply.status(400).send({ success: false, error: 'Each message needs a valid role and string content' });
+        }
+        if (m.content.length > LLM_MAX_MESSAGE_CHARS) {
+          return reply.status(413).send({ success: false, error: `Message too long (max ${LLM_MAX_MESSAGE_CHARS} characters)` });
+        }
+        totalChars += m.content.length;
+        chatMessages.push({ role: m.role || 'user', content: m.content });
+      }
+      if (totalChars > LLM_MAX_TOTAL_CHARS) {
+        return reply.status(413).send({ success: false, error: `Request too large (max ${LLM_MAX_TOTAL_CHARS} characters)` });
+      }
     } else if (typeof prompt === 'string' && prompt.trim()) {
+      if (prompt.length > LLM_MAX_TOTAL_CHARS) {
+        return reply.status(413).send({ success: false, error: `Prompt too long (max ${LLM_MAX_TOTAL_CHARS} characters)` });
+      }
       // Parse formatted prompt like "[system]: ...\n\n[user]: ..."
       const parts = prompt.split(/\n\n(?=\[(?:system|user|assistant)\]:)/);
       if (parts.length > 1) {
@@ -180,10 +214,16 @@ export async function llmRoutes(app: FastifyInstance) {
       } catch (error: any) {
         lastError = error.message;
         console.error(`LLM proxy error on ${model}:`, error.message);
-        if (model === models[models.length - 1]) return reply.status(500).send({ success: false, error: `LLM proxy failed: ${lastError}` });
+        if (error?.name === 'TimeoutError' || error?.name === 'AbortError') {
+          return reply.status(504).send({ success: false, error: 'AI request timed out. Please try again.' });
+        }
+        if (model === models[models.length - 1]) {
+          return reply.status(502).send({ success: false, error: 'AI request failed. Please try again.' });
+        }
       }
     }
-    return reply.status(500).send({ success: false, error: `LLM proxy failed: ${lastError}` });
+    void lastError;
+    return reply.status(502).send({ success: false, error: 'AI request failed. Please try again.' });
     },
   );
 }

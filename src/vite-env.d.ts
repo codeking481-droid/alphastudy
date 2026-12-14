@@ -48,3 +48,22 @@ interface Window {
   SpeechRecognition?: SpeechRecognitionConstructor;
   webkitSpeechRecognition?: SpeechRecognitionConstructor;
 }
+
+// canvas-confetti ships no types and its CJS entry references `module`,
+// which checkJs flags. Declare the subset lib/fun.js uses plus that one
+// global so typecheck stays green without @types/node in the browser app.
+declare const module: { exports: any };
+declare module "canvas-confetti" {
+  interface ConfettiOptions {
+    particleCount?: number;
+    spread?: number;
+    startVelocity?: number;
+    scalar?: number;
+    ticks?: number;
+    origin?: { x?: number; y?: number };
+    disableForReducedMotion?: boolean;
+    zIndex?: number;
+  }
+  const confetti: (options?: ConfettiOptions) => Promise<null> | null;
+  export default confetti;
+}

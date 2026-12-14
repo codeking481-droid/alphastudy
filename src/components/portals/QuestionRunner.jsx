@@ -23,6 +23,8 @@ import {
 import { generateHintLadder } from "@/lib/alphaEngine";
 import { shouldAskReasoning } from "@/lib/reasoning";
 import { getRecognition } from "@/lib/voice";
+import { createSubmitGuard } from "@/lib/submitGuard";
+import { correctLine } from "@/lib/fun";
 
 function Stat({ label, value }) {
   return (
@@ -241,7 +243,9 @@ export default function QuestionRunner({ config, onComplete }) {
   const [questionMeta, setQuestionMeta] = useState(null);
   const [error, setError] = useState(null);
   const [confidence, setConfidence] = useState(null);
-  const doneRef = useRef(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState(null);
+  const submitGuard = useRef(createSubmitGuard());
   const qEnteredAt = useRef(0);
   const perTimes = useRef([]);
   const startedAt = useRef(0);
@@ -260,44 +264,65 @@ export default function QuestionRunner({ config, onComplete }) {
   const [hintLevelByIdx, setHintLevelByIdx] = useState({});
   const [ladderByIdx, setLadderByIdx] = useState({});
   const [checkStateByIdx, setCheckStateByIdx] = useState({}); // idx -> 'correct'|'wrong'|'revealed'
+  const [combo, setCombo] = useState(0); // consecutive unaided correct (tutor mode)
   const assistanceRef = useRef({}); // idx -> { hintLevel, retries, revealed }
 
+  // Submit must NEVER silently do nothing. Early submit (before the
+  // timer ends) and timeout auto-submit take this same path: grade,
+  // show Submitting…, await onComplete, and on ANY failure release the
+  // latch + show a visible error with a Retry button. The old code
+  // latched doneRef before the async onComplete, so one hung/failed
+  // persistence call trapped the student in a finished exam forever.
   const submit = useCallback(
-    (ans) => {
-      if (doneRef.current || !questions) return;
-      doneRef.current = true;
-      if (qEnteredAt.current)
-        perTimes.current[idx] = (perTimes.current[idx] || 0) + (Date.now() - qEnteredAt.current) / 1000;
-      const arr = questions.map((_, i) => ans[i]);
-      const result = gradeQuestionSet(questions, arr);
-      // Honest assistance accounting: hint/retry/reveal-assisted correct
-      // answers are learning, not independent mastery evidence.
-      const assistance = summarizeAssistance(questions, arr, assistanceRef.current);
-      result.hint_usage = assistance;
-      result.hint_assisted_count = assistance.hint_assisted_count;
-      result.hint_assisted_correct = assistance.hint_assisted_correct;
-      result.assisted_correct = assistance.assisted_correct;
-      result.independent_correct = assistance.independent_correct;
-      result.independent_total = assistance.independent_total;
-      result.independent_score = assistance.independent_score;
-      result.perQuestionTimes = perTimes.current.slice(0, questions.length);
-      result.totalTime = startedAt.current ? (Date.now() - startedAt.current) / 1000 : 0;
-      result.startedAt = startedAt.current ? new Date(startedAt.current).toISOString() : null;
-      result.question_ids = questions.map((q) => q.id).filter(Boolean);
-      result.confidence = confidence;
-      // Honest set size: a short set is labelled, never passed off as full.
-      result.requested_count = questionMeta?.requested ?? question_count;
-      result.delivered_count = questions.length;
-      result.shortfall = questionMeta ? questionMeta.shortfall : questions.length < question_count;
-      result.pace_seconds_per_question = paceSecondsPerQuestion;
-      result.is_exam_pace = isExamPace;
+    async (ans) => {
+      if (!questions || !submitGuard.current.tryStart()) return;
+      setSubmitting(true);
+      setSubmitError(null);
+      try {
+        if (qEnteredAt.current) {
+          perTimes.current[idx] = (perTimes.current[idx] || 0) + (Date.now() - qEnteredAt.current) / 1000;
+          qEnteredAt.current = 0;
+        }
+        const arr = questions.map((_, i) => ans[i]);
+        const result = gradeQuestionSet(questions, arr);
+        // Honest assistance accounting: hint/retry/reveal-assisted correct
+        // answers are learning, not independent mastery evidence.
+        const assistance = summarizeAssistance(questions, arr, assistanceRef.current);
+        result.hint_usage = assistance;
+        result.hint_assisted_count = assistance.hint_assisted_count;
+        result.hint_assisted_correct = assistance.hint_assisted_correct;
+        result.assisted_correct = assistance.assisted_correct;
+        result.independent_correct = assistance.independent_correct;
+        result.independent_total = assistance.independent_total;
+        result.independent_score = assistance.independent_score;
+        result.perQuestionTimes = perTimes.current.slice(0, questions.length);
+        result.totalTime = startedAt.current ? (Date.now() - startedAt.current) / 1000 : 0;
+        result.startedAt = startedAt.current ? new Date(startedAt.current).toISOString() : null;
+        result.question_ids = questions.map((q) => q.id).filter(Boolean);
+        result.confidence = confidence;
+        // Honest set size: a short set is labelled, never passed off as full.
+        result.requested_count = questionMeta?.requested ?? question_count;
+        result.delivered_count = questions.length;
+        result.shortfall = questionMeta ? questionMeta.shortfall : questions.length < question_count;
+        result.pace_seconds_per_question = paceSecondsPerQuestion;
+        result.is_exam_pace = isExamPace;
 
-      // Attach reasoning data
-      result.reasoningData = reasoningData.current;
-      result.reasoningAnalysis = null; // Will be computed by caller
-      result.assessmentMode = assessmentMode;
-
-      onComplete(result);
+        // Attach reasoning data
+        result.reasoningData = reasoningData.current;
+        result.reasoningAnalysis = null; // Will be computed by caller
+        result.assessmentMode = assessmentMode;
+        await onComplete(result);
+        submitGuard.current.succeed();
+      } catch (e) {
+        submitGuard.current.fail();
+        setSubmitError(
+          "Your answers are safe on this screen, but submitting hit a snag" +
+            (e?.message ? ` (${e.message})` : "") +
+            ". Tap Retry submit — do not close this page."
+        );
+      } finally {
+        setSubmitting(false);
+      }
     },
     [questions, onComplete, idx, confidence, assessmentMode, questionMeta, question_count, paceSecondsPerQuestion, isExamPace]
   );
@@ -335,10 +360,10 @@ export default function QuestionRunner({ config, onComplete }) {
 
   useEffect(() => {
     if (!questions || phase !== "running" || !timed) return;
-    if (timeLeft <= 0) { submit(answersRef.current); return; }
+    if (timeLeft <= 0) { if (!submitError) submit(answersRef.current); return; }
     const t = setTimeout(() => setTimeLeft((s) => s - 1), 1000);
     return () => clearTimeout(t);
-  }, [timeLeft, questions, phase, timed, submit]);
+  }, [timeLeft, questions, phase, timed, submit, submitError]);
 
   const start = () => {
     setPhase("running");
@@ -433,6 +458,10 @@ export default function QuestionRunner({ config, onComplete }) {
   const checkAnswer = () => {
     if (!tutorEnabled || answers[idx] === undefined) return;
     const correct = answers[idx] === questions[idx].correct_index;
+    const a = assistanceRef.current[idx];
+    const assisted = Boolean(a?.hintLevel || a?.retries || a?.revealed);
+    // Combo counts consecutive UNAIDED correct only; help or a miss resets it.
+    setCombo((c) => (correct && !assisted ? c + 1 : 0));
     setCheckStateByIdx((c) => ({ ...c, [idx]: correct ? 'correct' : 'wrong' }));
   };
 
@@ -588,21 +617,40 @@ export default function QuestionRunner({ config, onComplete }) {
 
   return (
     <div className={`max-w-2xl mx-auto p-4 sm:p-6 ${envClass}`}>
-      {/* Top bar */}
-      <div className="flex items-center justify-between mb-4">
-        <Badge variant="secondary">
-          {answeredCount}/{questions.length} answered
-        </Badge>
-        {timed && (
-          <div className={`flex items-center gap-1 font-mono text-sm ${timeLeft < 60 ? "text-red-500 font-bold" : "text-muted-foreground"}`}>
-            <Clock className="w-4 h-4" /> {mm}:{ss}
-          </div>
-        )}
+      {/* Sticky top bar — timer/progress never scroll away on mobile */}
+      <div className="sticky top-0 z-10 -mx-4 px-4 sm:-mx-6 sm:px-6 pt-1 pb-2 mb-4 bg-background/85 backdrop-blur">
+        <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+          <Badge variant="secondary">
+            {answeredCount}/{questions.length} answered
+          </Badge>
+          {tutorEnabled && combo >= 3 && (
+            <motion.span
+              key={combo}
+              initial={{ scale: 0.7, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              aria-live="polite"
+              className="inline-flex items-center gap-1 rounded-full bg-orange-50 border border-orange-200 text-orange-700 text-xs font-bold px-2.5 py-1"
+            >
+              🔥 {combo} in a row
+            </motion.span>
+          )}
+          {timed && (
+            <div className={`flex items-center gap-1 font-mono text-sm ${timeLeft < 60 ? "text-red-500 font-bold" : "text-muted-foreground"}`}>
+              <Clock className="w-4 h-4" /> {mm}:{ss}
+            </div>
+          )}
+        </div>
+        <Progress value={(answeredCount / questions.length) * 100} className="h-2.5" />
       </div>
-      <Progress value={(answeredCount / questions.length) * 100} className="mb-6 h-1.5" />
 
-      <AnimatePresence mode="wait">
-        <motion.div key={idx} initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -20 }}>
+      <AnimatePresence mode="wait" initial={false}>
+        <motion.div
+          key={idx}
+          initial={{ opacity: 0, x: 24 }}
+          animate={{ opacity: 1, x: 0 }}
+          exit={{ opacity: 0, x: -24 }}
+          transition={{ duration: 0.2, ease: "easeOut" }}
+        >
           {/* Question header */}
           <div className="text-xs text-muted-foreground mb-1 capitalize">
             Question {idx + 1} · {q.provenance ? q.provenance.replace(/_/g, " ") : "practice"}
@@ -614,16 +662,19 @@ export default function QuestionRunner({ config, onComplete }) {
           <EnglishContext question={q} />
 
           {/* Question text (KaTeX maths aware) */}
-          <MathText text={q.question_text} className="text-base font-medium mb-4 block" as="div" />
+          <MathText text={q.question_text} className="text-base font-medium mb-4 block break-words" as="div" />
 
           {/* Answer choices */}
           <div className="space-y-2">
             {q.options.map((opt, i) => (
-              <button
+              <motion.button
                 key={i}
+                whileTap={{ scale: 0.98 }}
                 onClick={() => choose(i)}
-                disabled={showReasoningInput || hasReasoning}
-                className={`w-full text-left px-4 py-3 rounded-xl border text-sm transition ${
+                disabled={showReasoningInput || hasReasoning || submitting}
+                className={`w-full min-h-11 text-left px-4 py-3 rounded-xl border text-sm transition break-words ${
+                  tutorEnabled && checkStateByIdx[idx] === "wrong" && answers[idx] === i ? "fun-shake " : ""
+                }${
                   tutorEnabled && checkStateByIdx[idx] && i === q.correct_index && checkStateByIdx[idx] !== "wrong"
                     ? "border-emerald-500 bg-emerald-50"
                     : tutorEnabled && checkStateByIdx[idx] === "wrong" && answers[idx] === i
@@ -634,8 +685,8 @@ export default function QuestionRunner({ config, onComplete }) {
                 } ${showReasoningInput || hasReasoning ? "opacity-70 cursor-not-allowed" : ""}`}
               >
                 <span className="font-mono mr-2 text-muted-foreground">{String.fromCharCode(65 + i)}.</span>
-                <MathText text={opt} />
-              </button>
+                <MathText text={opt} className="break-words" />
+              </motion.button>
             ))}
           </div>
 
@@ -659,19 +710,33 @@ export default function QuestionRunner({ config, onComplete }) {
                 </>
               )}
 
-              {checkStateByIdx[idx] === "correct" && (
-                <div className="mt-4 rounded-xl border border-emerald-300 bg-emerald-50 px-4 py-3 text-sm">
-                  <div className="flex items-center gap-2 font-medium text-emerald-800 mb-1">
-                    <CheckCircle2 className="w-4 h-4" />
-                    Correct{assistanceRef.current[idx]?.hintLevel || assistanceRef.current[idx]?.retries
-                      ? " — with assistance. Alpha will retest this unaided later."
-                      : " — unaided. That's real evidence."}
+              {checkStateByIdx[idx] === "correct" && (() => {
+                const assisted = Boolean(assistanceRef.current[idx]?.hintLevel || assistanceRef.current[idx]?.retries);
+                return (
+                <motion.div
+                  initial={{ opacity: 0, scale: 0.96 }}
+                  animate={{ opacity: 1, scale: 1 }}
+                  transition={{ type: "spring", stiffness: 400, damping: 24 }}
+                  aria-live="polite"
+                  className="mt-4 rounded-xl border border-emerald-300 bg-emerald-50 px-4 py-3 text-sm"
+                >
+                  <div className="flex flex-wrap items-center gap-2 font-medium text-emerald-800 mb-1">
+                    <CheckCircle2 className="w-4 h-4 shrink-0" />
+                    <span>{correctLine(combo, assisted)}</span>
+                    <span className="fun-pop inline-flex items-center rounded-full bg-emerald-600 text-white text-[11px] font-bold px-2 py-0.5">
+                      +{assisted ? 5 : 10} XP{assisted ? " assisted" : ""}
+                    </span>
                   </div>
-                  <MathText text={q.explanation} className="leading-relaxed whitespace-pre-line block" as="div" />
-                </div>
-              )}
+                  {assisted && (
+                    <div className="text-xs text-emerald-700 mb-1">Alpha will retest this unaided later — that's where the other 5 XP lives.</div>
+                  )}
+                  <MathText text={q.explanation} className="leading-relaxed whitespace-pre-line block break-words" as="div" />
+                </motion.div>
+                );
+              })()}
 
               {checkStateByIdx[idx] === "wrong" && (
+                <div className="fun-shake">
                 <SocraticPanel
                   question={q}
                   chosenIndex={answers[idx]}
@@ -679,6 +744,7 @@ export default function QuestionRunner({ config, onComplete }) {
                   onRetry={retryAfterWrong}
                   onReveal={() => revealHint(4)}
                 />
+                </div>
               )}
 
               {checkStateByIdx[idx] === "revealed" && (
@@ -724,21 +790,41 @@ export default function QuestionRunner({ config, onComplete }) {
         </motion.div>
       </AnimatePresence>
 
-      {/* Navigation */}
-      <div className="flex items-center justify-between mt-6">
-        <Button variant="ghost" disabled={idx === 0} onClick={() => goTo(idx - 1)}>
+      {submitError && (
+        <div role="alert" className="mt-6 rounded-xl border border-rose-300 bg-rose-50 px-4 py-3 text-sm text-rose-800">
+          <div className="flex items-center gap-2 font-medium mb-1">
+            <AlertTriangle className="w-4 h-4" /> Submit didn't go through
+          </div>
+          <p className="mb-3">{submitError}</p>
+          <Button onClick={() => submit(answersRef.current)} disabled={submitting}>
+            <RotateCcw className="w-4 h-4 mr-1" /> {submitting ? "Submitting…" : "Retry submit"}
+          </Button>
+        </div>
+      )}
+
+      {/* Navigation — Submit is available from ANY question (early submit
+          always works), not only the last one. */}
+      <div className="flex items-center justify-between mt-6 gap-2">
+        <Button variant="ghost" disabled={idx === 0 || submitting} onClick={() => goTo(idx - 1)}>
           Back
         </Button>
-        {idx < questions.length - 1 ? (
-          <Button onClick={handleNext}>
-            {reasoningRequired && !hasReasoning ? "Explain reasoning" : "Next"}
-            <ChevronRight className="w-4 h-4" />
-          </Button>
-        ) : (
-          <Button onClick={() => submit(answersRef.current)}>
-            <Flag className="w-4 h-4 mr-1" /> Submit
-          </Button>
-        )}
+        <div className="flex items-center gap-2">
+          {idx < questions.length - 1 && (
+            <Button variant="outline" onClick={() => submit(answersRef.current)} disabled={submitting}>
+              <Flag className="w-4 h-4 mr-1" /> {submitting ? "Submitting…" : "Submit now"}
+            </Button>
+          )}
+          {idx < questions.length - 1 ? (
+            <Button onClick={handleNext} disabled={submitting}>
+              {reasoningRequired && !hasReasoning ? "Explain reasoning" : "Next"}
+              <ChevronRight className="w-4 h-4" />
+            </Button>
+          ) : (
+            <Button onClick={() => submit(answersRef.current)} disabled={submitting}>
+              <Flag className="w-4 h-4 mr-1" /> {submitting ? "Submitting…" : "Submit"}
+            </Button>
+          )}
+        </div>
       </div>
     </div>
   );

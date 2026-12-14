@@ -13,19 +13,22 @@ import {
   recordTimedEvidence,
 } from "@/lib/speedDrill";
 import { db } from "@/api/alphaClient";
+import { hasApi } from "@/lib/apiConfig";
+import MathText from "./MathText";
+import ScoreReveal from "@/components/ScoreReveal";
+import { celebrate, scoreHeadline } from "@/lib/fun";
+import { subjectTheme } from "@/lib/subjectTheme";
 
-// Mirror Home.jsx: API persistence only when an API base is configured,
-// otherwise learning.js falls back to its local cache.
-const HAS_API = Boolean(/** @type {any} */ (import.meta).env?.VITE_API_URL);
+
 const DRILL_SUBJECTS = ["Use of English", "Mathematics", "Chemistry", "Physics"];
 const DRILL_SIZES = [10, 20, 40];
 
 const VERDICTS = {
-  exam_ready_pace: "Exam-ready pace — fast AND accurate. This is the standard to repeat.",
-  accurate_too_slow: "Accurate but too slow — you know it, now make it automatic. Shortcuts below are the fix.",
-  fast_but_inaccurate: "Fast but inaccurate — speed bought with errors scores nothing. Slow to the target, not past it.",
-  well_behind_pace: "Well behind pace — first rebuild accuracy untimed, then re-drill at target pace.",
-  building: "Building — pace and accuracy are both moving. Repeat drills on this topic.",
+  exam_ready_pace: "Exam-ready pace — fast AND accurate. 🔥 This is the standard to repeat.",
+  accurate_too_slow: "Accurate but too slow — you know it, now make it automatic. The shortcuts below are the fix.",
+  fast_but_inaccurate: "Fast but inaccurate — speed bought with errors scores nothing. Slow to the target, not past it. You can do both.",
+  well_behind_pace: "Well behind pace for now — first rebuild accuracy untimed, then re-drill at target pace. One step at a time.",
+  building: "Building — pace and accuracy are both moving. Repeat drills on this topic and watch it climb.",
   no_questions: "No questions were sat.",
 };
 
@@ -42,10 +45,13 @@ export default function SpeedDrillPortal({ config, onComplete }) {
   const [elapsed, setElapsed] = useState(0);
   const [report, setReport] = useState(null);
   const [readiness, setReadiness] = useState(null);
+  const [evidenceNote, setEvidenceNote] = useState("");
   const startedAt = useRef(0);
   const enteredAt = useRef(0);
   const perTimes = useRef([]);
   const doneRef = useRef(false);
+  const doneClickedRef = useRef(false);
+  const celebratedRef = useRef(false);
 
   const plan = subject ? drillPlan({ subject, count }) : null;
   const durationSeconds = questions && plan ? questions.length * plan.paceTargetSeconds : 0;
@@ -96,6 +102,7 @@ export default function SpeedDrillPortal({ config, onComplete }) {
     const scored = scoreDrill(questions, answerList, perTimes.current, plan.paceTargetSeconds);
     setReport(scored);
     setPhase("report");
+    setEvidenceNote("Recording timed evidence for mastery and spaced review…");
 
     // Timed evidence into the existing mastery/spaced path, per concept.
     let records = [];
@@ -106,12 +113,14 @@ export default function SpeedDrillPortal({ config, onComplete }) {
       );
       const recorded = await recordTimedEvidence(groups, {
         recordAttemptFn: recordAttempt,
-        db: HAS_API ? db : null,
+        db: (await hasApi()) ? db : null,
         portalType: "speed_drill",
       });
       records = recorded.records;
+      setEvidenceNote("Recorded as timed evidence — it feeds mastery and spaced review per concept, labelled as a drill, not untimed practice.");
     } catch {
       records = [];
+      setEvidenceNote("Could not record timed evidence — your drill score above is still exact.");
     }
     try {
       setReadiness(calculateExamReadiness(config.exam || "JAMB", records, null, null, {
@@ -133,6 +142,14 @@ export default function SpeedDrillPortal({ config, onComplete }) {
     }, 250);
     return () => clearInterval(tick);
   }, [phase, durationSeconds, finish]);
+
+  // Confetti once, only for a genuine exam-ready-pace verdict.
+  useEffect(() => {
+    if (phase === "report" && report?.verdict === "exam_ready_pace" && !celebratedRef.current) {
+      celebratedRef.current = true;
+      celebrate("drill");
+    }
+  }, [phase, report]);
 
   const start = () => {
     startedAt.current = Date.now();
@@ -157,8 +174,19 @@ export default function SpeedDrillPortal({ config, onComplete }) {
     if (idx < questions.length - 1) goTo(idx + 1);
   };
 
-  const done = () => {
+  const done = (followUp = null) => {
+    if (!report || doneClickedRef.current) return;
+    doneClickedRef.current = true;
     onComplete({
+      // "Run it back": Home relaunches a fresh drill on this subject,
+      // excluding the questions just sat so it is not a memorised repeat.
+      follow_up: followUp
+        ? {
+            kind: "speed_drill", subject, concept: config.concept || null,
+            question_count: questions.length,
+            seenQuestions: questions.map((q) => q.id || q.question_text).filter(Boolean),
+          }
+        : null,
       total: report.total,
       correct: report.correct,
       unanswered: report.unanswered,
@@ -200,25 +228,29 @@ export default function SpeedDrillPortal({ config, onComplete }) {
           45s/question — together exactly 180 questions in 120 minutes. Pick a subject:
         </p>
         <div className="grid grid-cols-2 gap-2 mb-5">
-          {DRILL_SUBJECTS.map((s) => (
+          {DRILL_SUBJECTS.map((s) => {
+            const theme = subjectTheme(s);
+            return (
             <button
               key={s}
               onClick={() => setSubject(s)}
-              className={`rounded-xl border px-3 py-3 text-left text-sm transition ${
-                subject === s ? "border-indigo-500 bg-indigo-50 font-semibold" : "bg-card hover:border-indigo-300"
+              className={`rounded-xl border px-3 py-3 min-h-11 text-left text-sm transition active:scale-[0.98] ${
+                subject === s ? `${theme.selected} font-semibold` : `bg-card ${theme.hoverBorder}`
               }`}
             >
+              <span className={`inline-block w-2.5 h-2.5 rounded-full mr-1.5 ${theme.dot}`} />
               {s}
-              <span className="block text-xs text-muted-foreground">{paceTargetForSubject(s)}s/question</span>
+              <span className="block text-xs text-muted-foreground mt-0.5">{paceTargetForSubject(s)}s/question</span>
             </button>
-          ))}
+            );
+          })}
         </div>
         <div className="flex gap-2 mb-6">
           {DRILL_SIZES.map((n) => (
             <button
               key={n}
               onClick={() => setCount(n)}
-              className={`flex-1 rounded-xl border px-3 py-2 text-sm transition ${
+              className={`flex-1 rounded-xl border px-3 min-h-11 text-sm transition active:scale-[0.98] ${
                 count === n ? "border-indigo-500 bg-indigo-50 font-semibold" : "bg-card hover:border-indigo-300"
               }`}
             >
@@ -287,8 +319,9 @@ export default function SpeedDrillPortal({ config, onComplete }) {
       <div className="max-w-2xl mx-auto p-4 sm:p-6">
         <div className="text-xs font-semibold uppercase tracking-wider text-indigo-600 mb-1">Drill report</div>
         <h2 className="text-2xl font-bold mb-1">
-          {report.correct}/{report.total} correct · {report.score}%
+          {report.correct}/{report.total} correct · <ScoreReveal value={report.score} suffix="%" />
         </h2>
+        <p className="text-sm font-medium mb-1">{scoreHeadline(report.score)}</p>
         <p className="text-sm text-muted-foreground mb-5">{VERDICTS[report.verdict]}</p>
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 mb-5">
           {[
@@ -308,8 +341,7 @@ export default function SpeedDrillPortal({ config, onComplete }) {
           ))}
         </div>
         <p className="text-xs text-muted-foreground mb-5">
-          Recorded as timed evidence — it feeds mastery and spaced review per concept, labelled
-          as a drill, not untimed practice.
+          {evidenceNote}
           {readiness && (
             <> Exam readiness now <strong>{readiness.overallScore}/100 ({readiness.overallLevel.replace(/_/g, " ")})</strong> — {readiness.explanation}</>
           )}
@@ -324,19 +356,19 @@ export default function SpeedDrillPortal({ config, onComplete }) {
                     {p.correct
                       ? <CheckCircle2 className="w-4 h-4 text-emerald-500 mt-0.5 shrink-0" />
                       : <XCircle className="w-4 h-4 text-red-500 mt-0.5 shrink-0" />}
-                    <div className="text-sm font-medium">{p.question.question_text}</div>
+                    <MathText text={p.question.question_text} className="text-sm font-medium break-words" as="div" />
                   </div>
                   <div className="text-xs text-muted-foreground mb-2">
                     {p.seconds}s (target {report.paceTargetSeconds}s)
                     {p.rushedError ? " · rushed error" : p.slowCorrect ? " · correct but slow" : !p.answered ? " · unanswered" : ""}
-                    {" · correct: "}{String.fromCharCode(65 + p.question.correct_index)}. {p.question.options[p.question.correct_index]}
+                    {" · correct: "}{String.fromCharCode(65 + p.question.correct_index)}. <MathText text={p.question.options[p.question.correct_index]} className="break-words" />
                   </div>
-                  {p.explanation && <p className="text-sm mb-2">{p.explanation}</p>}
+                  {p.explanation && <MathText text={p.explanation} className="text-sm mb-2 block break-words" as="div" />}
                   {p.shortcut && (
                     <p className="text-sm text-indigo-700 bg-indigo-50 rounded-lg px-3 py-2 flex gap-2">
                       <Lightbulb className="w-4 h-4 shrink-0 mt-0.5" />
-                      <span>
-                        <strong>{p.shortcut.source === "question" ? "Shortcut:" : "Fast method:"}</strong> {p.shortcut.text}
+                      <span className="break-words">
+                        <strong>{p.shortcut.source === "question" ? "Shortcut:" : "Fast method:"}</strong> <MathText text={p.shortcut.text} className="break-words" />
                       </span>
                     </p>
                   )}
@@ -345,12 +377,20 @@ export default function SpeedDrillPortal({ config, onComplete }) {
             </div>
           </>
         )}
-        <button
-          onClick={done}
-          className="w-full h-11 rounded-xl bg-indigo-600 text-white font-semibold hover:bg-indigo-500 transition"
-        >
-          Done — back to Alpha
-        </button>
+        <div className="flex flex-col sm:flex-row gap-2">
+          <button
+            onClick={() => done(true)}
+            className="flex-1 min-h-11 rounded-xl bg-indigo-600 text-white font-semibold hover:bg-indigo-500 active:scale-[0.98] transition px-4"
+          >
+            Run it back — {subject} drill, fresh questions
+          </button>
+          <button
+            onClick={() => done()}
+            className="min-h-11 rounded-xl border bg-card font-semibold hover:bg-muted active:scale-[0.98] transition px-4"
+          >
+            Done — back to Alpha
+          </button>
+        </div>
       </div>
     );
   }
@@ -377,9 +417,11 @@ export default function SpeedDrillPortal({ config, onComplete }) {
         ? `${Math.abs(pace.deltaSeconds)}s behind pace — need ${pace.requiredPaceSeconds}s/question from here`
         : "On pace";
 
+  const theme = subjectTheme(subject);
   return (
     <div className="max-w-2xl mx-auto p-4 sm:p-6">
-      <div className="flex items-center justify-between gap-2 mb-3">
+      <div className="sticky top-0 z-10 -mx-4 px-4 sm:-mx-6 sm:px-6 pt-1 pb-2 mb-3 bg-background/85 backdrop-blur">
+      <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
         <span className="text-xs font-medium bg-muted rounded-full px-3 py-1">
           {answeredCount}/{questions.length} answered
         </span>
@@ -390,11 +432,12 @@ export default function SpeedDrillPortal({ config, onComplete }) {
           <Clock className="w-4 h-4" /> {formatClock(timeLeft)}
         </span>
       </div>
-      <div className="h-1.5 rounded-full bg-muted mb-6 overflow-hidden">
+      <div className="h-2.5 rounded-full bg-muted overflow-hidden">
         <div
-          className="h-full bg-indigo-500 transition-all"
+          className={`h-full ${theme.bar} transition-[width] duration-500 ease-out motion-reduce:transition-none`}
           style={{ width: `${questions.length ? (answeredCount / questions.length) * 100 : 0}%` }}
         />
+      </div>
       </div>
       <div className="text-xs text-muted-foreground mb-1">
         Question {idx + 1} of {questions.length} · target {plan.paceTargetSeconds}s
@@ -402,22 +445,22 @@ export default function SpeedDrillPortal({ config, onComplete }) {
       </div>
       {q.source_label && <div className="text-[10px] text-amber-600 mb-2">⚠ {q.source_label}</div>}
       {(q.passage || q.passage_text) && (
-        <div className="rounded-xl border bg-muted/40 p-4 mb-4 text-sm whitespace-pre-wrap max-h-64 overflow-y-auto">
+        <div className="rounded-xl border bg-muted/40 p-4 mb-4 text-sm whitespace-pre-wrap break-words max-h-64 overflow-y-auto">
           {q.passage || q.passage_text}
         </div>
       )}
-      <div className="text-base font-medium mb-4">{q.question_text}</div>
+      <MathText text={q.question_text} className="text-base font-medium mb-4 block break-words" as="div" />
       <div className="space-y-2 mb-6">
         {q.options.map((opt, i) => (
           <button
             key={i}
             onClick={() => choose(i)}
-            className={`w-full text-left px-4 py-3 rounded-xl border text-sm transition ${
-              answers[idx] === i ? "border-indigo-500 bg-indigo-50" : "bg-card hover:border-indigo-300"
+            className={`w-full min-h-11 text-left px-4 py-3 rounded-xl border text-sm transition break-words active:scale-[0.98] ${
+              answers[idx] === i ? theme.selected : `bg-card ${theme.hoverBorder}`
             }`}
           >
             <span className="font-mono mr-2 text-muted-foreground">{String.fromCharCode(65 + i)}.</span>
-            {opt}
+            <MathText text={opt} className="break-words" />
           </button>
         ))}
       </div>

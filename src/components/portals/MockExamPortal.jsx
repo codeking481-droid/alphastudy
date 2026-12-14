@@ -7,7 +7,12 @@ import { fetchQuestions } from "@/lib/questions";
 import { recordAttempt } from "@/lib/learning";
 import { calculateExamReadiness } from "@/lib/readiness";
 import { db } from "@/api/alphaClient";
+import { hasApi } from "@/lib/apiConfig";
 import ExamCalculator from "./ExamCalculator";
+import MathText from "./MathText";
+import ScoreReveal from "@/components/ScoreReveal";
+import { celebrate, shouldCelebrateMock, scoreHeadline } from "@/lib/fun";
+import { subjectTheme, shortSubject } from "@/lib/subjectTheme";
 import {
   assembleMock,
   flattenMockQuestions,
@@ -28,9 +33,6 @@ import {
   mockTrend,
 } from "@/lib/mockExam";
 
-// Mirror Home.jsx: API persistence only when an API base is configured,
-// otherwise learning.js falls back to its local cache.
-const HAS_API = Boolean(/** @type {any} */ (import.meta).env?.VITE_API_URL);
 
 // Full CBT mock: strict exam mode — no hints, no tutor, no reasoning
 // checkpoints, countdown auto-submits. If the question bank cannot supply
@@ -54,6 +56,8 @@ export default function MockExamPortal({ config, onComplete }) {
   const enteredAt = useRef(0);
   const perTimes = useRef([]);
   const doneRef = useRef(false);
+  const doneClickedRef = useRef(false);
+  const celebratedRef = useRef(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -100,11 +104,15 @@ export default function MockExamPortal({ config, onComplete }) {
     scored.autoSubmitted = Boolean(autoSubmitted);
     setScore(scored);
 
-    // History first (trend/readiness include this mock), then evidence
-    // into mastery/spaced review per concept.
+    // History first (trend/readiness include this mock), then SHOW THE
+    // REPORT immediately. Evidence recording is background work — the
+    // old code awaited it before setPhase("report"), so a hung API left
+    // the student staring at "scoring" after a 2-hour mock.
     const entry = mockHistoryEntry(scored);
     const newHistory = appendMockHistory(entry);
     setHistory(newHistory);
+    setEvidenceNote("Recording mistakes and concept evidence for spaced review…");
+    setPhase("report");
     let records = [];
     try {
       const recorded = await recordMockEvidence({
@@ -112,7 +120,7 @@ export default function MockExamPortal({ config, onComplete }) {
         answers: stateRef.current.answers,
         perQuestionTimes: perTimes.current,
         recordAttemptFn: recordAttempt,
-        db: HAS_API ? db : null,
+        db: (await hasApi()) ? db : null,
       });
       records = recorded.records;
       setEvidenceNote(
@@ -129,8 +137,17 @@ export default function MockExamPortal({ config, onComplete }) {
     } catch {
       setReadiness(null);
     }
-    setPhase("report");
   }, [assembly, questions, bankTime]);
+
+  // Confetti once for a personal best / positive delta — never the first
+  // mock (nothing to beat yet), never a partial (not in the trend).
+  useEffect(() => {
+    if (phase === "report" && score?.complete && !celebratedRef.current &&
+        shouldCelebrateMock(mockTrend(history))) {
+      celebratedRef.current = true;
+      celebrate("mock");
+    }
+  }, [phase, score, history]);
 
   useEffect(() => {
     if (phase !== "running" || !assembly) return;
@@ -163,8 +180,19 @@ export default function MockExamPortal({ config, onComplete }) {
     updateState(next);
   };
 
-  const done = () => {
+  const done = (followUp = null) => {
+    if (!score || doneClickedRef.current) return;
+    doneClickedRef.current = true;
+    const weakest = score.weakestConcepts[0] || null;
     onComplete({
+      // One more round on the mock's weakest concept: Home launches a
+      // tutor practice set on it, excluding the mock questions just sat.
+      follow_up: followUp && weakest
+        ? {
+            kind: "practice", concept: weakest.concept, subject: weakest.subject,
+            seenQuestions: questions.map((q) => q.id || q.question_text).filter(Boolean),
+          }
+        : null,
       total: score.totalQuestions,
       correct: score.correct,
       unanswered: score.unanswered,
@@ -245,7 +273,10 @@ export default function MockExamPortal({ config, onComplete }) {
           {shortfall.papers.map((paper) => (
             <div key={paper.subject} className="flex items-center justify-between px-4 py-3 border-b last:border-b-0 text-sm">
               <div>
-                <div className="font-medium">{paper.subject}</div>
+                <div className="font-medium">
+                  <span className={`inline-block w-2.5 h-2.5 rounded-full mr-1.5 ${subjectTheme(paper.subject).dot}`} />
+                  {paper.subject}
+                </div>
                 <div className="text-xs text-muted-foreground">
                   {paper.paceTargetSeconds}s/question
                   {sourcesBySubject[paper.subject]
@@ -318,12 +349,15 @@ export default function MockExamPortal({ config, onComplete }) {
         <div className="text-xs font-semibold uppercase tracking-wider text-rose-600 mb-1">
           {score.complete ? "Full CBT mock result" : "Partial mock result — not a full UTME simulation"}
         </div>
-        <h2 className="text-3xl font-bold mb-1 flex items-center gap-2">
+        <h2 className="text-3xl font-bold mb-1 flex flex-wrap items-center gap-2">
           <Trophy className="w-7 h-7 text-amber-500" />
-          {score.complete
-            ? `${score.total400} / 400`
-            : `${score.partialTotal} / ${score.partialMax} (partial — ${score.totalQuestions} of ${score.totalRequired} questions sat)`}
+          {score.complete ? (
+            <span><ScoreReveal value={score.total400} /> / 400</span>
+          ) : (
+            <span><ScoreReveal value={score.partialTotal} /> / {score.partialMax} <span className="text-base font-semibold">(partial — {score.totalQuestions} of {score.totalRequired} questions sat)</span></span>
+          )}
         </h2>
+        <p className="text-sm font-medium mb-1">{scoreHeadline(score.percent)}</p>
         <p className="text-sm text-muted-foreground mb-5">
           {score.correct} correct of {score.totalQuestions} · {score.unanswered} unanswered ·{" "}
           {formatClock(score.durationUsedSeconds)} used
@@ -334,18 +368,30 @@ export default function MockExamPortal({ config, onComplete }) {
         </p>
 
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 mb-5">
-          {score.subjects.map((s) => (
+          {score.subjects.map((s) => {
+            const theme = subjectTheme(s.subject);
+            return (
             <div key={s.subject} className="rounded-xl border bg-card px-4 py-3">
-              <div className="text-[10px] uppercase tracking-wide text-muted-foreground">{s.subject}</div>
+              <div className="text-[10px] uppercase tracking-wide text-muted-foreground">
+                <span className={`inline-block w-2 h-2 rounded-full mr-1 ${theme.dot}`} />
+                {shortSubject(s.subject)}
+              </div>
               <div className="text-xl font-bold">
                 {s.score100 === null ? "not sat" : `${s.score100} / 100`}
+              </div>
+              <div className="h-2.5 rounded-full bg-muted overflow-hidden my-1.5">
+                <div
+                  className={`h-full rounded-full ${theme.bar} transition-[width] duration-700 ease-out motion-reduce:transition-none`}
+                  style={{ width: `${s.score100 === null ? 0 : Math.min(100, Math.max(0, s.score100))}%` }}
+                />
               </div>
               <div className="text-xs text-muted-foreground">
                 {s.correct}/{s.total} correct{s.total < s.required ? ` of ${s.required} required` : ""}
                 {s.avgSecondsPerQuestion ? ` · avg ${s.avgSecondsPerQuestion}s/q (target ${s.paceTargetSeconds}s)` : ""}
               </div>
             </div>
-          ))}
+            );
+          })}
         </div>
 
         {trend.fullMocks > 0 && (
@@ -419,17 +465,17 @@ export default function MockExamPortal({ config, onComplete }) {
                 <div key={i} className="rounded-xl border bg-card p-4">
                   <div className="flex items-start gap-2 mb-1">
                     <XCircle className="w-4 h-4 text-red-500 mt-0.5 shrink-0" />
-                    <div className="text-sm font-medium">{m.question.question_text}</div>
+                    <MathText text={m.question.question_text} className="text-sm font-medium break-words" as="div" />
                   </div>
                   <div className="text-xs text-muted-foreground mb-2">
                     {m.subject}
                     {m.question.concept ? ` · ${m.question.concept}` : ""} ·{" "}
-                    {m.unanswered
-                      ? "unanswered"
-                      : `you chose ${String.fromCharCode(65 + m.student)}. ${m.question.options[m.student]}`}
-                    {" · correct: "}{String.fromCharCode(65 + m.correct)}. {m.question.options[m.correct]}
+                    {m.unanswered ? "unanswered" : (
+                      <>you chose {String.fromCharCode(65 + m.student)}. <MathText text={m.question.options[m.student]} className="break-words" /></>
+                    )}
+                    {" · correct: "}{String.fromCharCode(65 + m.correct)}. <MathText text={m.question.options[m.correct]} className="break-words" />
                   </div>
-                  {m.question.explanation && <p className="text-sm">{m.question.explanation}</p>}
+                  {m.question.explanation && <MathText text={m.question.explanation} className="text-sm block break-words" as="div" />}
                 </div>
               ))}
             </div>
@@ -441,12 +487,22 @@ export default function MockExamPortal({ config, onComplete }) {
           </p>
         )}
 
-        <button
-          onClick={done}
-          className="w-full h-11 rounded-xl bg-indigo-600 text-white font-semibold hover:bg-indigo-500 transition"
-        >
-          Done — back to Alpha
-        </button>
+        <div className="flex flex-col sm:flex-row gap-2">
+          {score.weakestConcepts[0] && (
+            <button
+              onClick={() => done(true)}
+              className="flex-1 min-h-11 rounded-xl bg-indigo-600 text-white font-semibold hover:bg-indigo-500 active:scale-[0.98] transition px-4"
+            >
+              One more round — {score.weakestConcepts[0].concept} (weakest in this mock)
+            </button>
+          )}
+          <button
+            onClick={() => done()}
+            className="min-h-11 rounded-xl border bg-card font-semibold hover:bg-muted active:scale-[0.98] transition px-4"
+          >
+            Done — back to Alpha
+          </button>
+        </div>
       </div>
     );
   }
@@ -458,9 +514,11 @@ export default function MockExamPortal({ config, onComplete }) {
   const cells = mockGridCells(state, questions, q.subject);
   const flaggedHere = Boolean(state.flags[state.currentIndex]);
 
+  const theme = subjectTheme(q.subject);
   return (
     <div className="max-w-4xl mx-auto p-4 sm:p-6 relative">
-      <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+      <div className="sticky top-0 z-10 -mx-4 px-4 sm:-mx-6 sm:px-6 pt-1 pb-2 mb-3 bg-background/85 backdrop-blur">
+      <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
         <span className="text-xs font-medium bg-muted rounded-full px-3 py-1">
           {progressNow.answered}/{progressNow.total} answered · {progressNow.flagged} flagged
         </span>
@@ -470,13 +528,13 @@ export default function MockExamPortal({ config, onComplete }) {
         <div className="flex gap-2">
           <button
             onClick={() => setShowCalculator((v) => !v)}
-            className="inline-flex items-center gap-1 h-8 px-3 rounded-lg border bg-card text-xs font-medium hover:border-indigo-300 transition"
+            className="inline-flex items-center gap-1 h-10 px-3 rounded-lg border bg-card text-xs font-medium hover:border-indigo-300 transition"
           >
             <Calculator className="w-4 h-4" /> Calculator
           </button>
           <button
             onClick={() => setConfirmingSubmit(true)}
-            className="h-8 px-3 rounded-lg bg-rose-600 text-white text-xs font-semibold hover:bg-rose-500 transition"
+            className="h-10 px-3 rounded-lg bg-rose-600 text-white text-xs font-semibold hover:bg-rose-500 transition"
           >
             Submit exam
           </button>
@@ -484,29 +542,38 @@ export default function MockExamPortal({ config, onComplete }) {
       </div>
 
       {showCalculator && (
-        <div className="absolute right-4 top-16 z-20">
+        <div className="absolute right-4 top-full mt-1 z-20">
           <ExamCalculator onClose={() => setShowCalculator(false)} />
         </div>
       )}
 
-      <div className="flex flex-wrap gap-1.5 mb-4">
+      <div className="flex flex-wrap gap-1.5 mb-2">
         {assembly.plan.papers.map((paper) => {
           const entry = progressNow.bySubject.find((b) => b.subject === paper.subject);
           const active = q.subject === paper.subject;
+          const paperTheme = subjectTheme(paper.subject);
           return (
             <button
               key={paper.subject}
               disabled={!entry || entry.total === 0}
               onClick={() => navigate(switchMockSubject(state, questions, paper.subject))}
-              className={`rounded-full px-3 py-1.5 text-xs font-medium border transition disabled:opacity-40 ${
-                active ? "bg-indigo-600 text-white border-indigo-600" : "bg-card hover:border-indigo-300"
+              className={`inline-flex items-center min-h-11 rounded-full px-3 text-xs font-medium border transition disabled:opacity-40 ${
+                active ? paperTheme.chipActive : `bg-card ${paperTheme.hoverBorder}`
               }`}
             >
-              {paper.subject} · {entry ? `${entry.answered}/${entry.total}` : "0"}
+              <span className={`w-2 h-2 rounded-full mr-1.5 ${active ? "bg-white/80" : paperTheme.dot}`} />
+              {shortSubject(paper.subject)} · {entry ? `${entry.answered}/${entry.total}` : "0"}
               {entry?.flagged ? ` · ⚑${entry.flagged}` : ""}
             </button>
           );
         })}
+      </div>
+      <div className="h-2.5 rounded-full bg-muted overflow-hidden">
+        <div
+          className={`h-full ${theme.bar} transition-[width] duration-500 ease-out motion-reduce:transition-none`}
+          style={{ width: `${progressNow.total ? (progressNow.answered / progressNow.total) * 100 : 0}%` }}
+        />
+      </div>
       </div>
 
       <div className="text-xs text-muted-foreground mb-1">
@@ -515,24 +582,24 @@ export default function MockExamPortal({ config, onComplete }) {
       </div>
       {q.source_label && <div className="text-[10px] text-amber-600 mb-2">⚠ {q.source_label}</div>}
       {(q.passage || q.passage_text) && (
-        <div className="rounded-xl border bg-muted/40 p-4 mb-4 text-sm whitespace-pre-wrap max-h-64 overflow-y-auto">
+        <div className="rounded-xl border bg-muted/40 p-4 mb-4 text-sm whitespace-pre-wrap break-words max-h-64 overflow-y-auto">
           {q.passage || q.passage_text}
         </div>
       )}
-      <div className="text-base font-medium mb-4">{q.question_text}</div>
+      <MathText text={q.question_text} className="text-base font-medium mb-4 block break-words" as="div" />
       <div className="space-y-2 mb-5">
         {q.options.map((opt, i) => (
           <button
             key={i}
             onClick={() => updateState(answerMockQuestion(state, state.currentIndex, i))}
-            className={`w-full text-left px-4 py-3 rounded-xl border text-sm transition ${
+            className={`w-full min-h-11 text-left px-4 py-3 rounded-xl border text-sm transition break-words active:scale-[0.99] ${
               state.answers[state.currentIndex] === i
-                ? "border-indigo-500 bg-indigo-50"
-                : "bg-card hover:border-indigo-300"
+                ? theme.selected
+                : `bg-card ${theme.hoverBorder}`
             }`}
           >
             <span className="font-mono mr-2 text-muted-foreground">{String.fromCharCode(65 + i)}.</span>
-            {opt}
+            <MathText text={opt} className="break-words" />
           </button>
         ))}
       </div>
@@ -572,7 +639,7 @@ export default function MockExamPortal({ config, onComplete }) {
               key={cell.globalIndex}
               onClick={() => navigate(goToMockQuestion(state, cell.globalIndex))}
               title={`Question ${cell.numberInSubject}${cell.answered ? " · answered" : " · unanswered"}${cell.flagged ? " · flagged" : ""}`}
-              className={`relative w-9 h-9 rounded-lg text-xs font-semibold border transition ${
+              className={`relative w-10 h-10 rounded-lg text-xs font-semibold border transition ${
                 cell.current
                   ? "ring-2 ring-indigo-500 border-indigo-500"
                   : cell.answered

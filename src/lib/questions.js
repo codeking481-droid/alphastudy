@@ -1,8 +1,7 @@
 import { getToken } from './authStore';
+import { API_BASE } from './apiConfig.js';
 import { selectSeedQuestions } from './seedBank/index.js';
 import { normalizeEnglishFields, ENGLISH_FORMAT_GUIDE, MATH_NOTATION_RULE } from './teaching';
-
-const API_BASE = import.meta.env.VITE_API_URL || '';
 
 function safeToken() {
   try { return getToken() || ''; } catch { return ''; }
@@ -23,6 +22,7 @@ async function invokeLLM(opts) {
     method: 'POST',
     headers,
     body: JSON.stringify(body),
+    signal: AbortSignal.timeout(45_000),
   });
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));
@@ -470,7 +470,7 @@ export async function fetchQuestions({
         params.set('concept', concept);
       }
       params.set('limit', String(requested + 20));
-      const res = await fetch(`${API_BASE}/api/aloc/questions?${params}`, { headers: authHeaders() });
+      const res = await fetch(`${API_BASE}/api/aloc/questions?${params}`, { headers: authHeaders(), signal: AbortSignal.timeout(10_000) });
       if (res.ok) {
         const json = await res.json();
         addToPool(
@@ -493,7 +493,7 @@ export async function fetchQuestions({
       if (concept) params.set('concept', concept);
       if (subject) params.set('subject', subject);
       if (exam) params.set('exam', exam);
-      const res = await fetch(`${API_BASE}/api/entities/questions/filter?${params}`, { headers: authHeaders() });
+      const res = await fetch(`${API_BASE}/api/entities/questions/filter?${params}`, { headers: authHeaders(), signal: AbortSignal.timeout(10_000) });
       if (res.ok) {
         const rows = (await res.json()).data || [];
         let qs = dedupQuestions(rows, { concept, subject, exam, difficulty, provenance: 'local_db' });

@@ -91,6 +91,33 @@ function validateSharedWrite(entityName: string, data: any, partial: boolean): s
   return null;
 }
 
+
+// ── Query-param hardening ───────────────────────────────────────────
+// limit is clamped to 1..200 (a client asking for limit=1000000 or
+// limit=-1 must not turn into an unbounded/negative SQL LIMIT), and
+// sort must look like a plain field name. The repository additionally
+// validates the sort field against the table's real columns and falls
+// back to created_at for anything unknown.
+export const ENTITY_MAX_LIMIT = 200;
+
+export function parseEntityLimit(raw: unknown, fallback: number): number {
+  const n = typeof raw === 'string' ? parseInt(raw, 10) : Number(raw);
+  if (!Number.isFinite(n)) return Math.min(Math.max(fallback, 1), ENTITY_MAX_LIMIT);
+  return Math.min(Math.max(Math.floor(n), 1), ENTITY_MAX_LIMIT);
+}
+
+const SORT_RE = /^-?[A-Za-z][A-Za-z0-9_]*$/;
+export function sanitizeSort(raw: unknown): string {
+  return typeof raw === 'string' && SORT_RE.test(raw) ? raw : '-created_at';
+}
+
+// Errors safe to show clients verbatim; everything else (DB/driver
+// messages with table/column/constraint detail) becomes generic.
+const SAFE_ERRORS = new Set(['Invalid data', 'Invalid ID']);
+function clientError(error: any, fallback: string): string {
+  return SAFE_ERRORS.has(error?.message) ? error.message : fallback;
+}
+
 export async function registerEntityRoutes(
   app: FastifyInstance,
   options: EntityRouteOptions
@@ -150,13 +177,14 @@ export async function registerEntityRoutes(
 
       let result;
       if (userScoped && userId) {
-        result = await service.listByUser(userId, sort || '-created_at', limit ? parseInt(limit, 10) : 200, ownerField);
+        result = await service.listByUser(userId, sanitizeSort(sort), parseEntityLimit(limit, 200), ownerField);
       } else {
-        result = await service.list(sort || '-created_at', limit ? parseInt(limit, 10) : 200);
+        result = await service.list(sanitizeSort(sort), parseEntityLimit(limit, 200));
       }
       return reply.send({ success: true, data: sanitize(result) });
     } catch (error: any) {
-      return reply.status(500).send({ success: false, error: error.message });
+      console.error(`${entityName} list failed:`, error);
+      return reply.status(500).send({ success: false, error: 'Internal server error' });
     }
   });
 
@@ -178,13 +206,14 @@ export async function registerEntityRoutes(
 
       let result;
       if (userScoped && userId) {
-        result = await service.filterByUser(userId, parsedFilters, sort || '-created_at', limit ? parseInt(limit, 10) : 100, ownerField);
+        result = await service.filterByUser(userId, parsedFilters, sanitizeSort(sort), parseEntityLimit(limit, 100), ownerField);
       } else {
-        result = await service.filter(parsedFilters, sort || '-created_at', limit ? parseInt(limit, 10) : 100);
+        result = await service.filter(parsedFilters, sanitizeSort(sort), parseEntityLimit(limit, 100));
       }
       return reply.send({ success: true, data: sanitize(result) });
     } catch (error: any) {
-      return reply.status(500).send({ success: false, error: error.message });
+      console.error(`${entityName} filter failed:`, error);
+      return reply.status(500).send({ success: false, error: 'Internal server error' });
     }
   });
 
@@ -198,7 +227,8 @@ export async function registerEntityRoutes(
       }
       return reply.send({ success: true, data: sanitize(result) });
     } catch (error: any) {
-      return reply.status(500).send({ success: false, error: error.message });
+      console.error(`${entityName} get failed:`, error);
+      return reply.status(500).send({ success: false, error: 'Internal server error' });
     }
   });
 
@@ -218,7 +248,8 @@ export async function registerEntityRoutes(
       const result = await service.create(data);
       return reply.status(201).send({ success: true, data: sanitize(result) });
     } catch (error: any) {
-      return reply.status(400).send({ success: false, error: error.message });
+      console.error(`${entityName} create failed:`, error);
+      return reply.status(400).send({ success: false, error: clientError(error, 'Could not create record') });
     }
   });
 
@@ -234,9 +265,10 @@ export async function registerEntityRoutes(
       return reply.send({ success: true, data: sanitize(result) });
     } catch (error: any) {
       if (error.message?.includes('not found')) {
-        return reply.status(404).send({ success: false, error: error.message });
+        return reply.status(404).send({ success: false, error: `${entityName} not found` });
       }
-      return reply.status(400).send({ success: false, error: error.message });
+      console.error(`${entityName} update failed:`, error);
+      return reply.status(400).send({ success: false, error: clientError(error, 'Could not update record') });
     }
   });
 
@@ -249,9 +281,10 @@ export async function registerEntityRoutes(
       return reply.send({ success: true });
     } catch (error: any) {
       if (error.message?.includes('not found')) {
-        return reply.status(404).send({ success: false, error: error.message });
+        return reply.status(404).send({ success: false, error: `${entityName} not found` });
       }
-      return reply.status(500).send({ success: false, error: error.message });
+      console.error(`${entityName} delete failed:`, error);
+      return reply.status(500).send({ success: false, error: 'Internal server error' });
     }
   });
 }
