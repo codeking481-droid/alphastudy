@@ -1,7 +1,7 @@
 // alphaEngine pure-logic tests: chat role mapping + portal allowlist.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { toLlmRole, buildMessages, isAllowedPortalAction } from './alphaEngine.js';
+import { toLlmRole, buildMessages, isAllowedPortalAction, buildOfflineLesson, normalizeLesson } from './alphaEngine.js';
 
 test('toLlmRole: stored "alpha" maps to LLM "assistant", never "user"', () => {
   assert.equal(toLlmRole('alpha'), 'assistant');
@@ -30,4 +30,43 @@ test('isAllowedPortalAction: known portals pass, invented ones are dropped', () 
   assert.equal(isAllowedPortalAction({ type: 'portal', portal: 'lesson' }), true);
   assert.equal(isAllowedPortalAction({ type: 'portal', portal: 'evil' }), false);
   assert.equal(isAllowedPortalAction({ type: 'link', portal: 'lesson' }), false);
+});
+
+test('buildOfflineLesson: always teaches, honestly labelled offline', () => {
+  const lesson = buildOfflineLesson({ concept: 'Sentence construction basics', subject: 'Use of English', exam: 'WAEC' });
+  assert.equal(lesson.fallback, true);
+  assert.equal(lesson.offline, true);
+  assert.match(lesson.title, /offline lesson/i);
+  assert.deepEqual(lesson.sections.map((x) => x.kind),
+    ['analogy', 'explanation', 'example', 'trap', 'shortcut', 'memory']);
+  for (const sec of lesson.sections) assert.ok(sec.body.trim().length > 40, sec.kind);
+  assert.match(lesson.sections[0].body, /offline lesson/i);
+  // Concept snippet carries real content, not just template filler.
+  assert.match(lesson.sections[1].body, /subject/i);
+  assert.match(lesson.sections[1].body, /verb/i);
+  // Unknown concept/subject still gets a full structured lesson.
+  const generic = buildOfflineLesson({ concept: 'Thermodynamics', subject: 'Physics' });
+  assert.equal(generic.sections.length, 6);
+  assert.ok(generic.sections.every((x) => x.body.trim()));
+});
+
+test('normalizeLesson: unparsable/thin AI output becomes offline lesson', () => {
+  const cfg = { concept: 'Sentence construction basics', subject: 'Use of English', exam: 'WAEC' };
+  for (const junk of [null, undefined, 42, {}, { sections: [] }, { sections: [{ kind: 'explanation', heading: 'x', body: 'thin' }] }, 'short']) {
+    const lesson = normalizeLesson(junk, cfg);
+    assert.equal(lesson.fallback, true, JSON.stringify(junk));
+    assert.ok(lesson.sections.length >= 5);
+    assert.doesNotMatch(JSON.stringify(lesson), /could not structure this lesson properly/);
+  }
+  const good = normalizeLesson({
+    title: 'Real lesson',
+    sections: [
+      { kind: 'analogy', heading: 'A', body: 'analogy body' },
+      { kind: 'example', heading: 'E', body: 'worked example body' },
+    ],
+    check_question: { question: 'Q?', options: ['a', 'b', 'c', 'd'], correct_index: 1, explanation: 'because' },
+  }, cfg);
+  assert.equal(good.fallback, undefined);
+  assert.equal(good.title, 'Real lesson');
+  assert.equal(good.check_question.correct_index, 1);
 });

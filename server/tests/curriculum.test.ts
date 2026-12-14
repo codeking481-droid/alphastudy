@@ -82,7 +82,7 @@ describe('exam support honesty + Literature naming', () => {
     const byCode = Object.fromEntries(exams.map((e: any) => [e.code, e]));
     expect(byCode.JAMB.supported).toBe(true);
     expect(byCode.WAEC.supported).toBe(true);
-    expect(byCode.WAEC.subjects).toEqual(['Use of English', 'Mathematics', 'Physics', 'Chemistry', 'Biology', 'Economics']);
+    expect(byCode.WAEC.subjects).toEqual(['Use of English', 'Mathematics', 'Physics', 'Chemistry', 'Biology', 'Economics', 'Government', 'Geography', 'Agricultural Science']);
     expect(byCode.WAEC.conceptCount).toBeGreaterThanOrEqual(470);
     expect(byCode.NECO.supported).toBe(false);
     expect(byCode.WAEC.supportNote).toMatch(/No grade prediction, mock exam or past-question claim/);

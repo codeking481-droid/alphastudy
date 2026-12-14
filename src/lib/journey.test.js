@@ -9,9 +9,9 @@ const rec = (exam, subject, concept, extra = {}) => ({
   last_score: 92, last_attempted: new Date().toISOString(), ...extra,
 });
 
-test('WAEC graph: 6 subjects, valid, JAMB-only nodes absent, WAEC gaps present', () => {
+test('WAEC graph: 9 subjects, valid, JAMB-only nodes absent, WAEC gaps present', () => {
   assert.deepEqual(getSubjectsForExam('WAEC'),
-    ['Use of English', 'Mathematics', 'Physics', 'Chemistry', 'Biology', 'Economics']);
+    ['Use of English', 'Mathematics', 'Physics', 'Chemistry', 'Biology', 'Economics', 'Government', 'Geography', 'Agricultural Science']);
   assert.equal(validateCurriculum('WAEC').ok, true);
   assert.equal(validateCurriculum('JAMB').ok, true);
   const eng = buildJourney([], { exam: 'WAEC', subject: 'Use of English' });

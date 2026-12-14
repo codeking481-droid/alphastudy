@@ -19,7 +19,7 @@
 // ============================================================================
 
 const DIFFICULTIES = ['beginner', 'intermediate', 'advanced', 'exam'];
-export const SEED_SUBJECTS = ['Mathematics', 'Physics', 'Chemistry', 'Use of English', 'Biology', 'Economics'];
+export const SEED_SUBJECTS = ['Mathematics', 'Physics', 'Chemistry', 'Use of English', 'Biology', 'Economics', 'Government', 'Geography', 'Agricultural Science'];
 
 // --- tiny arithmetic evaluator (no eval): + - * / ^ ( ) sqrt() unary - ----
 export function evaluateExpr(expr) {

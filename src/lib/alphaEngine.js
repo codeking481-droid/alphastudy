@@ -414,6 +414,142 @@ const LESSON_SCHEMA = {
   required: ['title', 'sections', 'check_question'],
 };
 
+
+// ----------------------------------------------------------------------------
+// Offline fallback lesson. When the AI response is unparsable/empty (or
+// the AI is unreachable), relearn must still teach — never a dead-end
+// "could not structure this lesson" card. This template is built only
+// from the concept + subject, is honestly labelled an offline lesson,
+// and carries fallback:true so finishing it never marks the concept
+// learned (LessonPortal). Keyword snippets add real mini-content for
+// common foundation concepts; everything else teaches the subject's
+// method for attacking the concept, without inventing facts about it.
+// ----------------------------------------------------------------------------
+
+/** @type {Array<[RegExp, {analogy: string, method: string, trap: string, shortcut: string}]>} */
+const OFFLINE_SUBJECT_METHOD = [
+  [/english/i, {
+    analogy: 'Think of a sentence like a Danfo: the subject is the driver, the verb is the engine, and everything else is passengers. If the driver and engine do not agree, the bus does not move.',
+    method: 'Name the word class or structure being tested, find the subject and verb first, then test each option inside the sentence — the correct one keeps meaning, agreement and tense all working at once.',
+    trap: 'The trap option usually sounds fine in everyday speech but breaks agreement, tense or collocation on paper. Read the full sentence with the option inserted, not the option alone.',
+    shortcut: 'Kill options that break subject–verb agreement or tense first; between the survivors, pick the one that fits the meaning of the whole sentence.',
+  }],
+  [/math/i, {
+    analogy: 'Think of it like balancing a market scale: whatever you do to one side, you must do to the other, or the balance (the equals sign) lies.',
+    method: 'Write what is given, name the formula or rule that connects it to what is asked, substitute real numbers line by line, then check the answer by putting it back into the question.',
+    trap: 'Sign errors and skipped steps. Most wrong options are built from one dropped minus sign or one step done in your head.',
+    shortcut: 'Estimate the size of the answer first, then eliminate options that are the wrong size or sign before you finish the working.',
+  }],
+  [/physics/i, {
+    analogy: 'Think of the formula as a recipe: each symbol is an ingredient with a unit, and the dish only works if every ingredient is measured in the right unit.',
+    method: 'List given quantities with units, pick the law that links them, convert to SI units, substitute, and sanity-check the unit of your answer.',
+    trap: 'Mixed units (cm vs m, minutes vs seconds) and using a formula outside the situation it describes.',
+    shortcut: 'Check units first — options with the wrong unit or an impossible size can be eliminated without full working.',
+  }],
+  [/chem/i, {
+    analogy: 'Think of a reaction like cooking Jollof: ingredients (reactants) become a dish (products), and nothing appears or disappears — it only changes form.',
+    method: 'Identify the substances and what changes, balance atoms/charge, then work mole ratios before touching masses or volumes.',
+    trap: 'Unbalanced equations and confusing moles with grams. Balance first, calculate second.',
+    shortcut: 'Count atoms on both sides to kill unbalanced options instantly, then check mole ratios.',
+  }],
+  [/biolog/i, {
+    analogy: 'Think of the organism like a city: every structure is a building with a job, and the exam asks what happens when one building stops working.',
+    method: 'Link structure to function: name the part, state its job, then follow the process step by step in order.',
+    trap: 'Options that name the right structure but the wrong function, or the right process in the wrong order.',
+    shortcut: 'Eliminate any option whose structure–function pairing is wrong; the survivor usually tells the process in the right order.',
+  }],
+  [/econ/i, {
+    analogy: 'Think of the market like a busy Lagos market day: price is where buyers willing to pay meet sellers willing to sell — move either crowd and the price moves.',
+    method: 'Name the variable that changed, trace cause → effect step by step, and say which curve/quantity shifts and in which direction.',
+    trap: 'Confusing a movement along a curve with a shift of the whole curve, and reversing cause and effect.',
+    shortcut: 'Ask "what changed first?" — options that start from the wrong cause can be eliminated immediately.',
+  }],
+];
+
+/** @type {Array<[RegExp, string]>} */
+const OFFLINE_CONCEPT_SNIPPETS = [
+  [/sentence construction|sentence.*basics/i,
+    'A complete sentence needs a subject (who/what) and a finite verb (the action/state), and it must express a complete thought. "The student reads." is complete; "Because the student reads" is a fragment waiting for its main clause. Build in order: subject → verb → object/complement, then add describing words.'],
+  [/word class|parts of speech/i,
+    'Word classes are jobs words do in a sentence: noun (names), pronoun (replaces a noun), verb (action/state), adjective (describes a noun), adverb (describes a verb/adjective), preposition (shows relation), conjunction (joins), interjection (exclaims). The same word can change job: "run" is a verb in "I run" and a noun in "a long run" — judge by the job in THIS sentence.'],
+  [/verb|tense/i,
+    'The verb carries the time of the sentence. Present simple for habits/facts ("She reads daily"), past simple for finished time ("She read yesterday"), present perfect for past with present link ("She has read it"). Time markers (yesterday, always, since, already) are your clues — match the verb form to the marker.'],
+  [/subject.{0,3}verb agreement|concord/i,
+    'A singular subject takes a singular verb ("The boy runs"), a plural subject a plural verb ("The boys run"). Ignore words between subject and verb: "The box of books is heavy" — the subject is box, not books.'],
+  [/punctuation/i,
+    'Punctuation is traffic control for meaning: full stop ends, comma separates, apostrophe shows possession or omission ("student\'s book", "don\'t"), colon introduces a list/explanation, semicolon joins two complete thoughts. Read the sentence aloud in your head — pauses that change meaning need marks.'],
+  [/vocabular|synonym|antonym/i,
+    'Vocabulary questions test meaning in context, not dictionary memory alone: read the whole sentence, guess the meaning from clues around the word, then test each option in the gap. Synonym = nearest meaning here; antonym = opposite meaning here.'],
+  [/fraction/i,
+    'A fraction is parts of a whole: denominator = how many equal parts, numerator = how many you take. To add/subtract, first make denominators equal (common denominator); to multiply, multiply straight across; to divide, flip the second fraction and multiply.'],
+  [/quadratic/i,
+    'A quadratic is ax² + bx + c = 0. Try factorising first (two numbers that multiply to c and add to b); if that fails, use x = [-b ± √(b² - 4ac)] / 2a. Check answers by substituting back.'],
+  [/photosynthesis/i,
+    'Photosynthesis: 6CO₂ + 6H₂O —(light, chlorophyll)→ C₆H₁₂O₆ + 6O₂. It needs light, chlorophyll, carbon dioxide and water; it produces glucose (food/energy store) and releases oxygen. Rate rises with light intensity and CO₂ until another factor limits it.'],
+];
+
+/**
+ * Robust local fallback lesson from concept + subject. Always returns
+ * analogy/explanation/example/trap/shortcut sections, honestly
+ * labelled "offline lesson", with fallback/offline flags set.
+ * @param {{concept?: string, subject?: string, exam?: string, topic?: string}} [config]
+ */
+export function buildOfflineLesson(config = {}) {
+  const concept = String(config.concept || 'this topic').trim() || 'this topic';
+  const subject = String(config.subject || '').trim();
+  const exam = config.exam || 'WAEC/JAMB';
+  const [, method] = OFFLINE_SUBJECT_METHOD.find(([re]) => re.test(subject)) || [null, {
+    analogy: `Think of ${concept} like learning a route through a new town: first the landmarks (key terms), then how the roads connect (the rule/process), then driving it yourself (practice).`,
+    method: `Break ${concept} into three parts: the key terms and what each means, the rule or process that connects them, and one example you can work through slowly. If you can explain each part aloud in your own words, you own it.`,
+    trap: 'Memorising words without the process: options often use the right terms in the wrong relationship or wrong order.',
+    shortcut: 'Eliminate options that contradict the definition or reverse the process; then choose the one that matches your worked example.',
+  }];
+  const snippet = (OFFLINE_CONCEPT_SNIPPETS.find(([re]) => re.test(concept)) || [])[1];
+  const where = subject ? ` in ${subject}` : '';
+  return {
+    title: `${concept} — offline lesson`,
+    fallback: true,
+    offline: true,
+    sections: [
+      {
+        kind: 'analogy',
+        heading: 'Offline lesson — think of it like this',
+        body: `Alpha AI could not structure a live lesson just now, so this is an honest offline lesson on **${concept}**${where} — real teaching, built into the app. Retry later for the full AI lesson; nothing here marks ${concept} as learned by itself.
+
+${method.analogy}`,
+      },
+      {
+        kind: 'explanation',
+        heading: 'The core idea',
+        body: snippet || `**${concept}**${where} for ${exam}: first be able to say, in one sentence, what it is and what it is used for. Then learn the rule/process that governs it — examiners test applying that rule to new examples, not reciting a definition. ${method.method}`,
+      },
+      {
+        kind: 'example',
+        heading: 'Worked example — do it with me',
+        body: snippet
+          ? `Take the core idea above and apply it once, slowly, out loud: (1) spot which part of ${concept} the question is testing, (2) state the rule in your own words, (3) apply it step by step, (4) check the result against the rule. Saying the steps aloud is what turns reading into learning.`
+          : `Work one example of ${concept} slowly on paper: write the given information, write the rule you are using, apply it one step per line, and check the final answer against the question. If a step feels like magic, that step is the gap — relearn exactly that step.`,
+      },
+      {
+        kind: 'trap',
+        heading: 'Common trap',
+        body: method.trap,
+      },
+      {
+        kind: 'shortcut',
+        heading: 'Fast method — under 40 seconds',
+        body: method.shortcut,
+      },
+      {
+        kind: 'memory',
+        heading: 'Self-check before the gate',
+        body: `Close this lesson and answer from memory: What is ${concept}? What is the rule/process? What trap will the options try? If any answer is fuzzy, reread that card — then take the gate. That honest check is how gaps actually close.`,
+      },
+    ],
+    check_question: null,
+  };
+}
+
 function normalizeCheckQuestion(raw) {
   if (!raw || typeof raw !== 'object') return null;
   const question = raw.question || raw.question_text || '';
@@ -432,23 +568,14 @@ function normalizeCheckQuestion(raw) {
 // Coerce whatever the model returned into the one lesson shape. Legacy flat
 // fields (analogy/explanation/key_points/example/...) are folded into
 // sections so old responses still render.
-function normalizeLesson(result, concept) {
-  const fallback = {
-    title: concept || 'Lesson',
-    sections: [
-      {
-        kind: 'explanation',
-        heading: 'Overview',
-        body: 'Alpha could not structure this lesson properly. Head back and ask Alpha to teach it again.',
-      },
-    ],
-    check_question: null,
-  };
+export function normalizeLesson(result, config = {}) {
+  const cfg = typeof config === 'string' ? { concept: config } : (config || {});
+  const concept = cfg.concept || 'Lesson';
   if (!result || typeof result !== 'object') {
-    if (typeof result === 'string' && result.trim()) {
-      return { title: concept || 'Lesson', sections: [{ kind: 'explanation', heading: 'Overview', body: result }], check_question: null };
+    if (typeof result === 'string' && result.trim().length >= 200) {
+      return { title: concept, sections: [{ kind: 'explanation', heading: 'Overview', body: result }], check_question: null };
     }
-    return fallback;
+    return buildOfflineLesson(cfg);
   }
 
   let sections = [];
@@ -476,7 +603,8 @@ function normalizeLesson(result, concept) {
     if (result.memory_hook) sections.push({ kind: 'memory', heading: 'Memory hook', body: String(result.memory_hook) });
     if (result.exam_tip) sections.push({ kind: 'exam', heading: 'Exam connection', body: String(result.exam_tip) });
   }
-  if (!sections.length) return fallback;
+  // A single thin section is not a lesson — relearn must teach.
+  if (sections.length < 2) return buildOfflineLesson(cfg);
 
   // Legacy flat check question (check_question as string + check_options)
   let check = normalizeCheckQuestion(result.check_question);
@@ -495,18 +623,41 @@ function normalizeLesson(result, concept) {
 /** Teach a lesson — used by LessonPortal. Returns the one lesson shape above. */
 export async function teachLesson(config = {}) {
   const concept = config.concept || 'general knowledge';
+  const cfg = { ...config, concept };
   // Persona + student evidence (level, prerequisites, past mistakes/weak
   // patterns, target pace) ride in BOTH the system evidence slot and the
   // lesson prompt; buildLessonPrompt mandates a worked example with real
   // numbers and a topic-specific shortcut/elimination technique.
-  const result = await invokeLLM({
-    messages: [
-      systemMessage(formatStudentEvidence(config)),
-      { role: 'user', content: buildLessonPrompt(config) },
-    ],
-    response_json_schema: LESSON_SCHEMA,
-  });
-  return normalizeLesson(result, concept);
+  try {
+    const result = await invokeLLM({
+      messages: [
+        systemMessage(formatStudentEvidence(config)),
+        { role: 'user', content: buildLessonPrompt(config) },
+      ],
+      response_json_schema: LESSON_SCHEMA,
+    });
+    const lesson = normalizeLesson(result, cfg);
+    if (!lesson.fallback) return lesson;
+    // AI answered but unparsably/thinly (QA: relearn showed a dead-end
+    // card). Retry ONCE with a much simpler prompt before falling back.
+    try {
+      const retry = await invokeLLM({
+        temperature: 0.3,
+        messages: [{
+          role: 'user',
+          content: `Teach "${concept}"${config.subject ? ` in ${config.subject}` : ''} for ${config.exam || 'WAEC/JAMB'} in simple words for a beginner. Return JSON {title, sections:[{kind,heading,body}], check_question:{question,options,correct_index,explanation}}. Use exactly 5 sections in order: analogy, explanation, example (worked, real numbers or a real sentence), trap, shortcut. Keep each body under 120 words.`,
+        }],
+        response_json_schema: LESSON_SCHEMA,
+      });
+      const retryLesson = normalizeLesson(retry, cfg);
+      if (!retryLesson.fallback) return retryLesson;
+    } catch { /* offline lesson below */ }
+    return lesson; // honest offline lesson — relearn still teaches
+  } catch {
+    // AI unreachable: offline lesson instead of throwing, so the
+    // relearn loop always teaches something real.
+    return buildOfflineLesson(cfg);
+  }
 }
 
 /**

@@ -13,8 +13,9 @@
 // `formula` may contain $...$ KaTeX (rendered by MathText).
 
 import { BIOLOGY_SHEET, ECONOMICS_SHEET } from "./formulasBioEcon.js";
+import { GOVERNMENT_SHEET, GEOGRAPHY_SHEET, AGRICULTURAL_SCIENCE_SHEET } from "./formulasGovGeoAgric.js";
 
-export const FORMULA_SUBJECTS = ["Mathematics", "Chemistry", "Physics", "Use of English", "Biology", "Economics"];
+export const FORMULA_SUBJECTS = ["Mathematics", "Chemistry", "Physics", "Use of English", "Biology", "Economics", "Government", "Geography", "Agricultural Science"];
 
 // Row shape: [id, topic, name, formula, whenToUse, trap, kind?]
 function sheet(subject, rows) {
@@ -535,6 +536,9 @@ export const FORMULA_SHEETS = {
   "Use of English": ENGLISH,
   Biology: BIOLOGY_SHEET,
   Economics: ECONOMICS_SHEET,
+  Government: GOVERNMENT_SHEET,
+  Geography: GEOGRAPHY_SHEET,
+  "Agricultural Science": AGRICULTURAL_SCIENCE_SHEET,
 };
 
 export const ALL_FORMULAS = FORMULA_SUBJECTS.flatMap((s) => FORMULA_SHEETS[s]);

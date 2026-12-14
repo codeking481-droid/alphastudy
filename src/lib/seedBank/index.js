@@ -16,6 +16,9 @@ import { ENGLISH_SEED } from './english.js';
 import { BIOLOGY_SEED } from './biology.js';
 import { ECONOMICS_SEED } from './economics.js';
 import { WAEC_GAP_SEED } from './waecGaps.js';
+import { GOVERNMENT_SEED } from './government.js';
+import { GEOGRAPHY_SEED } from './geography.js';
+import { AGRICULTURAL_SCIENCE_SEED } from './agric.js';
 
 export const SEED_QUESTIONS = [
   ...MATHEMATICS_SEED,
@@ -25,6 +28,9 @@ export const SEED_QUESTIONS = [
   ...BIOLOGY_SEED,
   ...ECONOMICS_SEED,
   ...WAEC_GAP_SEED,
+  ...GOVERNMENT_SEED,
+  ...GEOGRAPHY_SEED,
+  ...AGRICULTURAL_SCIENCE_SEED,
 ];
 
 export const SEED_BANK_META = {
@@ -32,7 +38,7 @@ export const SEED_BANK_META = {
   provenance: 'authored_practice',
   source_label: 'Alpha Study original practice — not a past question',
   bySubject: Object.fromEntries(
-    ['Mathematics', 'Physics', 'Chemistry', 'Use of English', 'Biology', 'Economics'].map((s) => [
+    ['Mathematics', 'Physics', 'Chemistry', 'Use of English', 'Biology', 'Economics', 'Government', 'Geography', 'Agricultural Science'].map((s) => [
       s,
       SEED_QUESTIONS.filter((q) => q.subject === s).length,
     ])
@@ -51,6 +57,11 @@ const SUBJECT_ALIASES = {
   biology: 'Biology',
   economics: 'Economics',
   econs: 'Economics',
+  government: 'Government',
+  govt: 'Government',
+  geography: 'Geography',
+  'agricultural science': 'Agricultural Science',
+  agric: 'Agricultural Science',
 };
 
 export function canonicalSeedSubject(subject) {

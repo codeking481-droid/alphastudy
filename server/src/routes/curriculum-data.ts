@@ -15,7 +15,9 @@ export const CURRICULUM_DATA = {
     "Physics",
     "Chemistry",
     "Biology",
-    "Economics"
+    "Economics",
+    "Government",
+    "Geography"
   ],
   "exams": {
     "JAMB": {
@@ -33,6 +35,7 @@ export const CURRICULUM_DATA = {
         "Biology",
         "Economics",
         "Government",
+        "Geography",
         "Literature in English"
       ],
       "subjectLabels": null,
@@ -94,7 +97,10 @@ export const CURRICULUM_DATA = {
         "Physics",
         "Chemistry",
         "Biology",
-        "Economics"
+        "Economics",
+        "Government",
+        "Geography",
+        "Agricultural Science"
       ],
       "subjectLabels": {
         "Use of English": "English Language",
@@ -9285,10 +9291,138 @@ export const CURRICULUM_DATA = {
       "Government": {
         "topics": [
           {
-            "name": "Political Concepts",
+            "name": "Foundation: People, Power & Rules",
+            "tier": "foundation",
+            "exams": [
+              "JAMB",
+              "WAEC"
+            ],
+            "format": "objective",
+            "concepts": [
+              {
+                "id": "gov.f-what-is-government",
+                "name": "What government is & why societies need it",
+                "subject": "Government",
+                "topic": "Foundation: People, Power & Rules",
+                "tier": "foundation",
+                "exams": [
+                  "JAMB",
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [],
+                "prerequisiteNames": [],
+                "examWeight": 0,
+                "order": 419
+              },
+              {
+                "id": "gov.f-state-nation",
+                "name": "State, nation & country basics",
+                "subject": "Government",
+                "topic": "Foundation: People, Power & Rules",
+                "tier": "foundation",
+                "exams": [
+                  "JAMB",
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "gov.f-what-is-government"
+                ],
+                "prerequisiteNames": [
+                  "What government is & why societies need it"
+                ],
+                "examWeight": 0,
+                "order": 420
+              },
+              {
+                "id": "gov.f-power-authority",
+                "name": "Power, authority & legitimacy basics",
+                "subject": "Government",
+                "topic": "Foundation: People, Power & Rules",
+                "tier": "foundation",
+                "exams": [
+                  "JAMB",
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "gov.f-state-nation"
+                ],
+                "prerequisiteNames": [
+                  "State, nation & country basics"
+                ],
+                "examWeight": 0,
+                "order": 421
+              },
+              {
+                "id": "gov.f-rules-laws",
+                "name": "Rules, laws & constitutions basics",
+                "subject": "Government",
+                "topic": "Foundation: People, Power & Rules",
+                "tier": "foundation",
+                "exams": [
+                  "JAMB",
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "gov.f-power-authority"
+                ],
+                "prerequisiteNames": [
+                  "Power, authority & legitimacy basics"
+                ],
+                "examWeight": 0,
+                "order": 422
+              },
+              {
+                "id": "gov.f-leaders-citizens",
+                "name": "Leaders, citizens & representation basics",
+                "subject": "Government",
+                "topic": "Foundation: People, Power & Rules",
+                "tier": "foundation",
+                "exams": [
+                  "JAMB",
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "gov.f-rules-laws"
+                ],
+                "prerequisiteNames": [
+                  "Rules, laws & constitutions basics"
+                ],
+                "examWeight": 0,
+                "order": 423
+              },
+              {
+                "id": "gov.f-nigeria-tiers",
+                "name": "Nigeria's tiers of government at a glance",
+                "subject": "Government",
+                "topic": "Foundation: People, Power & Rules",
+                "tier": "foundation",
+                "exams": [
+                  "JAMB",
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "gov.f-leaders-citizens"
+                ],
+                "prerequisiteNames": [
+                  "Leaders, citizens & representation basics"
+                ],
+                "examWeight": 0,
+                "order": 424
+              }
+            ]
+          },
+          {
+            "name": "Basic Political Concepts",
             "tier": "jamb",
             "exams": [
-              "JAMB"
+              "JAMB",
+              "WAEC"
             ],
             "format": "objective",
             "concepts": [
@@ -9296,25 +9430,31 @@ export const CURRICULUM_DATA = {
                 "id": "gov.basic-political-concepts",
                 "name": "Basic political concepts",
                 "subject": "Government",
-                "topic": "Political Concepts",
+                "topic": "Basic Political Concepts",
                 "tier": "jamb",
                 "exams": [
-                  "JAMB"
+                  "JAMB",
+                  "WAEC"
                 ],
                 "format": "objective",
-                "prerequisites": [],
-                "prerequisiteNames": [],
+                "prerequisites": [
+                  "gov.f-nigeria-tiers"
+                ],
+                "prerequisiteNames": [
+                  "Nigeria's tiers of government at a glance"
+                ],
                 "examWeight": 2,
-                "order": 419
+                "order": 425
               },
               {
-                "id": "gov.organs-of-government",
-                "name": "Organs of government",
+                "id": "gov.sovereignty",
+                "name": "Sovereignty & the state",
                 "subject": "Government",
-                "topic": "Political Concepts",
+                "topic": "Basic Political Concepts",
                 "tier": "jamb",
                 "exams": [
-                  "JAMB"
+                  "JAMB",
+                  "WAEC"
                 ],
                 "format": "objective",
                 "prerequisites": [
@@ -9324,64 +9464,188 @@ export const CURRICULUM_DATA = {
                   "Basic political concepts"
                 ],
                 "examWeight": 2,
-                "order": 420
+                "order": 426
               },
               {
-                "id": "gov.separation-of-powers",
-                "name": "Separation of powers",
+                "id": "gov.democracy",
+                "name": "Democracy: meaning, types & features",
                 "subject": "Government",
-                "topic": "Political Concepts",
+                "topic": "Basic Political Concepts",
                 "tier": "jamb",
                 "exams": [
-                  "JAMB"
+                  "JAMB",
+                  "WAEC"
                 ],
                 "format": "objective",
                 "prerequisites": [
-                  "gov.organs-of-government"
+                  "gov.sovereignty"
                 ],
                 "prerequisiteNames": [
-                  "Organs of government"
+                  "Sovereignty & the state"
                 ],
                 "examWeight": 2,
-                "order": 421
+                "order": 427
+              },
+              {
+                "id": "gov.rule-of-law-rights",
+                "name": "Rule of law & fundamental human rights",
+                "subject": "Government",
+                "topic": "Basic Political Concepts",
+                "tier": "jamb",
+                "exams": [
+                  "JAMB",
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "gov.democracy"
+                ],
+                "prerequisiteNames": [
+                  "Democracy: meaning, types & features"
+                ],
+                "examWeight": 2,
+                "order": 428
+              },
+              {
+                "id": "gov.political-culture",
+                "name": "Political culture & political socialisation",
+                "subject": "Government",
+                "topic": "Basic Political Concepts",
+                "tier": "jamb",
+                "exams": [
+                  "JAMB",
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "gov.rule-of-law-rights"
+                ],
+                "prerequisiteNames": [
+                  "Rule of law & fundamental human rights"
+                ],
+                "examWeight": 2,
+                "order": 429
+              },
+              {
+                "id": "gov.political-ideologies",
+                "name": "Political ideologies: capitalism, socialism & communism",
+                "subject": "Government",
+                "topic": "Basic Political Concepts",
+                "tier": "jamb",
+                "exams": [
+                  "JAMB",
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "gov.political-culture"
+                ],
+                "prerequisiteNames": [
+                  "Political culture & political socialisation"
+                ],
+                "examWeight": 2,
+                "order": 430
+              },
+              {
+                "id": "gov.pressure-groups",
+                "name": "Pressure groups & public opinion",
+                "subject": "Government",
+                "topic": "Basic Political Concepts",
+                "tier": "jamb",
+                "exams": [
+                  "JAMB",
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "gov.political-ideologies"
+                ],
+                "prerequisiteNames": [
+                  "Political ideologies: capitalism, socialism & communism"
+                ],
+                "examWeight": 2,
+                "order": 431
               }
             ]
           },
           {
-            "name": "Nigerian Government",
+            "name": "Constitutions & Constitutional Development",
             "tier": "jamb",
             "exams": [
-              "JAMB"
+              "JAMB",
+              "WAEC"
             ],
             "format": "objective",
             "concepts": [
               {
-                "id": "gov.constitutional-development",
-                "name": "Constitutional development",
+                "id": "gov.constitution-types",
+                "name": "Constitution: meaning, sources & types",
                 "subject": "Government",
-                "topic": "Nigerian Government",
+                "topic": "Constitutions & Constitutional Development",
                 "tier": "jamb",
                 "exams": [
-                  "JAMB"
+                  "JAMB",
+                  "WAEC"
                 ],
                 "format": "objective",
                 "prerequisites": [
-                  "gov.basic-political-concepts"
+                  "gov.pressure-groups"
                 ],
                 "prerequisiteNames": [
-                  "Basic political concepts"
+                  "Pressure groups & public opinion"
                 ],
                 "examWeight": 2,
-                "order": 422
+                "order": 432
               },
               {
-                "id": "gov.federalism-in-nigeria",
-                "name": "Federalism in Nigeria",
+                "id": "gov.constitution-features",
+                "name": "Features of a good constitution & amendment",
                 "subject": "Government",
-                "topic": "Nigerian Government",
+                "topic": "Constitutions & Constitutional Development",
                 "tier": "jamb",
                 "exams": [
-                  "JAMB"
+                  "JAMB",
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "gov.constitution-types"
+                ],
+                "prerequisiteNames": [
+                  "Constitution: meaning, sources & types"
+                ],
+                "examWeight": 2,
+                "order": 433
+              },
+              {
+                "id": "gov.constitutional-development",
+                "name": "Constitutional development",
+                "subject": "Government",
+                "topic": "Constitutions & Constitutional Development",
+                "tier": "jamb",
+                "exams": [
+                  "JAMB",
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "gov.constitution-features"
+                ],
+                "prerequisiteNames": [
+                  "Features of a good constitution & amendment"
+                ],
+                "examWeight": 2,
+                "order": 434
+              },
+              {
+                "id": "gov.nigeria-constitutions-1914-1963",
+                "name": "Nigerian constitutions 1914-1963: Clifford to republican",
+                "subject": "Government",
+                "topic": "Constitutions & Constitutional Development",
+                "tier": "jamb",
+                "exams": [
+                  "JAMB",
+                  "WAEC"
                 ],
                 "format": "objective",
                 "prerequisites": [
@@ -9391,16 +9655,279 @@ export const CURRICULUM_DATA = {
                   "Constitutional development"
                 ],
                 "examWeight": 2,
-                "order": 423
+                "order": 435
               },
               {
-                "id": "gov.political-parties-elections",
-                "name": "Political parties & elections",
+                "id": "gov.nigeria-constitutions-1979-1999",
+                "name": "Nigerian constitutions 1979-1999 & the Fourth Republic",
                 "subject": "Government",
-                "topic": "Nigerian Government",
+                "topic": "Constitutions & Constitutional Development",
                 "tier": "jamb",
                 "exams": [
-                  "JAMB"
+                  "JAMB",
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "gov.nigeria-constitutions-1914-1963"
+                ],
+                "prerequisiteNames": [
+                  "Nigerian constitutions 1914-1963: Clifford to republican"
+                ],
+                "examWeight": 2,
+                "order": 436
+              }
+            ]
+          },
+          {
+            "name": "Organs & Systems of Government",
+            "tier": "jamb",
+            "exams": [
+              "JAMB",
+              "WAEC"
+            ],
+            "format": "objective",
+            "concepts": [
+              {
+                "id": "gov.organs-of-government",
+                "name": "Organs of government",
+                "subject": "Government",
+                "topic": "Organs & Systems of Government",
+                "tier": "jamb",
+                "exams": [
+                  "JAMB",
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "gov.nigeria-constitutions-1979-1999"
+                ],
+                "prerequisiteNames": [
+                  "Nigerian constitutions 1979-1999 & the Fourth Republic"
+                ],
+                "examWeight": 2,
+                "order": 437
+              },
+              {
+                "id": "gov.legislature",
+                "name": "The legislature: composition & functions",
+                "subject": "Government",
+                "topic": "Organs & Systems of Government",
+                "tier": "jamb",
+                "exams": [
+                  "JAMB",
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "gov.organs-of-government"
+                ],
+                "prerequisiteNames": [
+                  "Organs of government"
+                ],
+                "examWeight": 2,
+                "order": 438
+              },
+              {
+                "id": "gov.executive",
+                "name": "The executive: composition & functions",
+                "subject": "Government",
+                "topic": "Organs & Systems of Government",
+                "tier": "jamb",
+                "exams": [
+                  "JAMB",
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "gov.legislature"
+                ],
+                "prerequisiteNames": [
+                  "The legislature: composition & functions"
+                ],
+                "examWeight": 2,
+                "order": 439
+              },
+              {
+                "id": "gov.judiciary",
+                "name": "The judiciary: composition, functions & independence",
+                "subject": "Government",
+                "topic": "Organs & Systems of Government",
+                "tier": "jamb",
+                "exams": [
+                  "JAMB",
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "gov.executive"
+                ],
+                "prerequisiteNames": [
+                  "The executive: composition & functions"
+                ],
+                "examWeight": 2,
+                "order": 440
+              },
+              {
+                "id": "gov.separation-of-powers",
+                "name": "Separation of powers",
+                "subject": "Government",
+                "topic": "Organs & Systems of Government",
+                "tier": "jamb",
+                "exams": [
+                  "JAMB",
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "gov.judiciary"
+                ],
+                "prerequisiteNames": [
+                  "The judiciary: composition, functions & independence"
+                ],
+                "examWeight": 2,
+                "order": 441
+              },
+              {
+                "id": "gov.checks-balances",
+                "name": "Checks & balances",
+                "subject": "Government",
+                "topic": "Organs & Systems of Government",
+                "tier": "jamb",
+                "exams": [
+                  "JAMB",
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "gov.separation-of-powers"
+                ],
+                "prerequisiteNames": [
+                  "Separation of powers"
+                ],
+                "examWeight": 2,
+                "order": 442
+              },
+              {
+                "id": "gov.systems-of-government",
+                "name": "Systems of government: unitary, federal & confederal",
+                "subject": "Government",
+                "topic": "Organs & Systems of Government",
+                "tier": "jamb",
+                "exams": [
+                  "JAMB",
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "gov.checks-balances"
+                ],
+                "prerequisiteNames": [
+                  "Checks & balances"
+                ],
+                "examWeight": 2,
+                "order": 443
+              },
+              {
+                "id": "gov.parliamentary-presidential",
+                "name": "Parliamentary vs presidential systems",
+                "subject": "Government",
+                "topic": "Organs & Systems of Government",
+                "tier": "jamb",
+                "exams": [
+                  "JAMB",
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "gov.systems-of-government"
+                ],
+                "prerequisiteNames": [
+                  "Systems of government: unitary, federal & confederal"
+                ],
+                "examWeight": 2,
+                "order": 444
+              },
+              {
+                "id": "gov.monarchy-republic-military",
+                "name": "Monarchy, republic & military rule",
+                "subject": "Government",
+                "topic": "Organs & Systems of Government",
+                "tier": "jamb",
+                "exams": [
+                  "JAMB",
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "gov.parliamentary-presidential"
+                ],
+                "prerequisiteNames": [
+                  "Parliamentary vs presidential systems"
+                ],
+                "examWeight": 2,
+                "order": 445
+              }
+            ]
+          },
+          {
+            "name": "Federalism, Local Government & Public Service",
+            "tier": "jamb",
+            "exams": [
+              "JAMB",
+              "WAEC"
+            ],
+            "format": "objective",
+            "concepts": [
+              {
+                "id": "gov.federalism-features",
+                "name": "Federalism: features, merits & demerits",
+                "subject": "Government",
+                "topic": "Federalism, Local Government & Public Service",
+                "tier": "jamb",
+                "exams": [
+                  "JAMB",
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "gov.monarchy-republic-military"
+                ],
+                "prerequisiteNames": [
+                  "Monarchy, republic & military rule"
+                ],
+                "examWeight": 2,
+                "order": 446
+              },
+              {
+                "id": "gov.federalism-in-nigeria",
+                "name": "Federalism in Nigeria",
+                "subject": "Government",
+                "topic": "Federalism, Local Government & Public Service",
+                "tier": "jamb",
+                "exams": [
+                  "JAMB",
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "gov.federalism-features"
+                ],
+                "prerequisiteNames": [
+                  "Federalism: features, merits & demerits"
+                ],
+                "examWeight": 2,
+                "order": 447
+              },
+              {
+                "id": "gov.revenue-allocation",
+                "name": "Revenue allocation & fiscal federalism in Nigeria",
+                "subject": "Government",
+                "topic": "Federalism, Local Government & Public Service",
+                "tier": "jamb",
+                "exams": [
+                  "JAMB",
+                  "WAEC"
                 ],
                 "format": "objective",
                 "prerequisites": [
@@ -9410,7 +9937,1306 @@ export const CURRICULUM_DATA = {
                   "Federalism in Nigeria"
                 ],
                 "examWeight": 2,
-                "order": 424
+                "order": 448
+              },
+              {
+                "id": "gov.local-government",
+                "name": "Local government: functions, finance & problems",
+                "subject": "Government",
+                "topic": "Federalism, Local Government & Public Service",
+                "tier": "jamb",
+                "exams": [
+                  "JAMB",
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "gov.revenue-allocation"
+                ],
+                "prerequisiteNames": [
+                  "Revenue allocation & fiscal federalism in Nigeria"
+                ],
+                "examWeight": 2,
+                "order": 449
+              },
+              {
+                "id": "gov.civil-service",
+                "name": "The civil service & public corporations",
+                "subject": "Government",
+                "topic": "Federalism, Local Government & Public Service",
+                "tier": "jamb",
+                "exams": [
+                  "JAMB",
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "gov.local-government"
+                ],
+                "prerequisiteNames": [
+                  "Local government: functions, finance & problems"
+                ],
+                "examWeight": 2,
+                "order": 450
+              }
+            ]
+          },
+          {
+            "name": "Political Parties & Elections",
+            "tier": "jamb",
+            "exams": [
+              "JAMB",
+              "WAEC"
+            ],
+            "format": "objective",
+            "concepts": [
+              {
+                "id": "gov.political-parties-systems",
+                "name": "Political parties & party systems",
+                "subject": "Government",
+                "topic": "Political Parties & Elections",
+                "tier": "jamb",
+                "exams": [
+                  "JAMB",
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "gov.civil-service"
+                ],
+                "prerequisiteNames": [
+                  "The civil service & public corporations"
+                ],
+                "examWeight": 2,
+                "order": 451
+              },
+              {
+                "id": "gov.political-parties-elections",
+                "name": "Political parties & elections",
+                "subject": "Government",
+                "topic": "Political Parties & Elections",
+                "tier": "jamb",
+                "exams": [
+                  "JAMB",
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "gov.political-parties-systems"
+                ],
+                "prerequisiteNames": [
+                  "Political parties & party systems"
+                ],
+                "examWeight": 2,
+                "order": 452
+              },
+              {
+                "id": "gov.electoral-systems",
+                "name": "Electoral systems: simple majority & proportional representation",
+                "subject": "Government",
+                "topic": "Political Parties & Elections",
+                "tier": "jamb",
+                "exams": [
+                  "JAMB",
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "gov.political-parties-elections"
+                ],
+                "prerequisiteNames": [
+                  "Political parties & elections"
+                ],
+                "examWeight": 2,
+                "order": 453
+              },
+              {
+                "id": "gov.inec-elections",
+                "name": "Electoral commission (INEC) & conduct of elections",
+                "subject": "Government",
+                "topic": "Political Parties & Elections",
+                "tier": "jamb",
+                "exams": [
+                  "JAMB",
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "gov.electoral-systems"
+                ],
+                "prerequisiteNames": [
+                  "Electoral systems: simple majority & proportional representation"
+                ],
+                "examWeight": 2,
+                "order": 454
+              },
+              {
+                "id": "gov.franchise",
+                "name": "Franchise & suffrage: who can vote",
+                "subject": "Government",
+                "topic": "Political Parties & Elections",
+                "tier": "jamb",
+                "exams": [
+                  "JAMB",
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "gov.inec-elections"
+                ],
+                "prerequisiteNames": [
+                  "Electoral commission (INEC) & conduct of elections"
+                ],
+                "examWeight": 2,
+                "order": 455
+              },
+              {
+                "id": "gov.elections-nigeria",
+                "name": "Elections & electoral crises in Nigeria",
+                "subject": "Government",
+                "topic": "Political Parties & Elections",
+                "tier": "jamb",
+                "exams": [
+                  "JAMB",
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "gov.franchise"
+                ],
+                "prerequisiteNames": [
+                  "Franchise & suffrage: who can vote"
+                ],
+                "examWeight": 2,
+                "order": 456
+              }
+            ]
+          },
+          {
+            "name": "Nigerian Political History",
+            "tier": "jamb",
+            "exams": [
+              "JAMB",
+              "WAEC"
+            ],
+            "format": "objective",
+            "concepts": [
+              {
+                "id": "gov.precolonial-systems",
+                "name": "Pre-colonial political systems: Hausa-Fulani, Yoruba & Igbo",
+                "subject": "Government",
+                "topic": "Nigerian Political History",
+                "tier": "jamb",
+                "exams": [
+                  "JAMB",
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "gov.elections-nigeria"
+                ],
+                "prerequisiteNames": [
+                  "Elections & electoral crises in Nigeria"
+                ],
+                "examWeight": 2,
+                "order": 457
+              },
+              {
+                "id": "gov.colonial-administration",
+                "name": "Colonial administration: direct & indirect rule",
+                "subject": "Government",
+                "topic": "Nigerian Political History",
+                "tier": "jamb",
+                "exams": [
+                  "JAMB",
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "gov.precolonial-systems"
+                ],
+                "prerequisiteNames": [
+                  "Pre-colonial political systems: Hausa-Fulani, Yoruba & Igbo"
+                ],
+                "examWeight": 2,
+                "order": 458
+              },
+              {
+                "id": "gov.nationalism",
+                "name": "Nationalism & the struggle for independence",
+                "subject": "Government",
+                "topic": "Nigerian Political History",
+                "tier": "jamb",
+                "exams": [
+                  "JAMB",
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "gov.colonial-administration"
+                ],
+                "prerequisiteNames": [
+                  "Colonial administration: direct & indirect rule"
+                ],
+                "examWeight": 2,
+                "order": 459
+              },
+              {
+                "id": "gov.first-second-republics",
+                "name": "First & Second Republics: rise and fall",
+                "subject": "Government",
+                "topic": "Nigerian Political History",
+                "tier": "jamb",
+                "exams": [
+                  "JAMB",
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "gov.nationalism"
+                ],
+                "prerequisiteNames": [
+                  "Nationalism & the struggle for independence"
+                ],
+                "examWeight": 2,
+                "order": 460
+              },
+              {
+                "id": "gov.military-rule-nigeria",
+                "name": "Military rule in Nigeria 1966-1999",
+                "subject": "Government",
+                "topic": "Nigerian Political History",
+                "tier": "jamb",
+                "exams": [
+                  "JAMB",
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "gov.first-second-republics"
+                ],
+                "prerequisiteNames": [
+                  "First & Second Republics: rise and fall"
+                ],
+                "examWeight": 2,
+                "order": 461
+              },
+              {
+                "id": "gov.fourth-republic",
+                "name": "Fourth Republic & democratic consolidation since 1999",
+                "subject": "Government",
+                "topic": "Nigerian Political History",
+                "tier": "jamb",
+                "exams": [
+                  "JAMB",
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "gov.military-rule-nigeria"
+                ],
+                "prerequisiteNames": [
+                  "Military rule in Nigeria 1966-1999"
+                ],
+                "examWeight": 2,
+                "order": 462
+              }
+            ]
+          },
+          {
+            "name": "International Relations & Organisations",
+            "tier": "jamb",
+            "exams": [
+              "JAMB",
+              "WAEC"
+            ],
+            "format": "objective",
+            "concepts": [
+              {
+                "id": "gov.foreign-policy",
+                "name": "Foreign policy: meaning & determinants",
+                "subject": "Government",
+                "topic": "International Relations & Organisations",
+                "tier": "jamb",
+                "exams": [
+                  "JAMB",
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "gov.fourth-republic"
+                ],
+                "prerequisiteNames": [
+                  "Fourth Republic & democratic consolidation since 1999"
+                ],
+                "examWeight": 2,
+                "order": 463
+              },
+              {
+                "id": "gov.nigeria-foreign-policy",
+                "name": "Nigeria's foreign policy & Afrocentrism",
+                "subject": "Government",
+                "topic": "International Relations & Organisations",
+                "tier": "jamb",
+                "exams": [
+                  "JAMB",
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "gov.foreign-policy"
+                ],
+                "prerequisiteNames": [
+                  "Foreign policy: meaning & determinants"
+                ],
+                "examWeight": 2,
+                "order": 464
+              },
+              {
+                "id": "gov.ecowas",
+                "name": "ECOWAS: aims, organs, achievements & problems",
+                "subject": "Government",
+                "topic": "International Relations & Organisations",
+                "tier": "jamb",
+                "exams": [
+                  "JAMB",
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "gov.nigeria-foreign-policy"
+                ],
+                "prerequisiteNames": [
+                  "Nigeria's foreign policy & Afrocentrism"
+                ],
+                "examWeight": 2,
+                "order": 465
+              },
+              {
+                "id": "gov.african-union",
+                "name": "African Union (AU): aims, organs & challenges",
+                "subject": "Government",
+                "topic": "International Relations & Organisations",
+                "tier": "jamb",
+                "exams": [
+                  "JAMB",
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "gov.ecowas"
+                ],
+                "prerequisiteNames": [
+                  "ECOWAS: aims, organs, achievements & problems"
+                ],
+                "examWeight": 2,
+                "order": 466
+              },
+              {
+                "id": "gov.united-nations",
+                "name": "United Nations (UN): organs & functions",
+                "subject": "Government",
+                "topic": "International Relations & Organisations",
+                "tier": "jamb",
+                "exams": [
+                  "JAMB",
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "gov.african-union"
+                ],
+                "prerequisiteNames": [
+                  "African Union (AU): aims, organs & challenges"
+                ],
+                "examWeight": 2,
+                "order": 467
+              },
+              {
+                "id": "gov.commonwealth-opec",
+                "name": "Commonwealth, OPEC & other international organisations",
+                "subject": "Government",
+                "topic": "International Relations & Organisations",
+                "tier": "jamb",
+                "exams": [
+                  "JAMB",
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "gov.united-nations"
+                ],
+                "prerequisiteNames": [
+                  "United Nations (UN): organs & functions"
+                ],
+                "examWeight": 2,
+                "order": 468
+              }
+            ]
+          }
+        ]
+      },
+      "Geography": {
+        "topics": [
+          {
+            "name": "Foundation: Earth, Maps & Our Environment",
+            "tier": "foundation",
+            "exams": [
+              "JAMB",
+              "WAEC"
+            ],
+            "format": "objective",
+            "concepts": [
+              {
+                "id": "geo.f-earth-shape",
+                "name": "The Earth: shape, size & rotation basics",
+                "subject": "Geography",
+                "topic": "Foundation: Earth, Maps & Our Environment",
+                "tier": "foundation",
+                "exams": [
+                  "JAMB",
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [],
+                "prerequisiteNames": [],
+                "examWeight": 0,
+                "order": 469
+              },
+              {
+                "id": "geo.f-latitude-longitude",
+                "name": "Latitude, longitude & the globe basics",
+                "subject": "Geography",
+                "topic": "Foundation: Earth, Maps & Our Environment",
+                "tier": "foundation",
+                "exams": [
+                  "JAMB",
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "geo.f-earth-shape"
+                ],
+                "prerequisiteNames": [
+                  "The Earth: shape, size & rotation basics"
+                ],
+                "examWeight": 0,
+                "order": 470
+              },
+              {
+                "id": "geo.f-maps-globes",
+                "name": "Maps & globes: types and uses basics",
+                "subject": "Geography",
+                "topic": "Foundation: Earth, Maps & Our Environment",
+                "tier": "foundation",
+                "exams": [
+                  "JAMB",
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "geo.f-latitude-longitude"
+                ],
+                "prerequisiteNames": [
+                  "Latitude, longitude & the globe basics"
+                ],
+                "examWeight": 0,
+                "order": 471
+              },
+              {
+                "id": "geo.f-weather-climate",
+                "name": "Weather & climate basics",
+                "subject": "Geography",
+                "topic": "Foundation: Earth, Maps & Our Environment",
+                "tier": "foundation",
+                "exams": [
+                  "JAMB",
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "geo.f-maps-globes"
+                ],
+                "prerequisiteNames": [
+                  "Maps & globes: types and uses basics"
+                ],
+                "examWeight": 0,
+                "order": 472
+              },
+              {
+                "id": "geo.f-landforms",
+                "name": "Landforms & water bodies basics",
+                "subject": "Geography",
+                "topic": "Foundation: Earth, Maps & Our Environment",
+                "tier": "foundation",
+                "exams": [
+                  "JAMB",
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "geo.f-weather-climate"
+                ],
+                "prerequisiteNames": [
+                  "Weather & climate basics"
+                ],
+                "examWeight": 0,
+                "order": 473
+              },
+              {
+                "id": "geo.f-nigeria-environment",
+                "name": "Nigeria's location & environment at a glance",
+                "subject": "Geography",
+                "topic": "Foundation: Earth, Maps & Our Environment",
+                "tier": "foundation",
+                "exams": [
+                  "JAMB",
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "geo.f-landforms"
+                ],
+                "prerequisiteNames": [
+                  "Landforms & water bodies basics"
+                ],
+                "examWeight": 0,
+                "order": 474
+              }
+            ]
+          },
+          {
+            "name": "Map Work & Fieldwork",
+            "tier": "jamb",
+            "exams": [
+              "JAMB",
+              "WAEC"
+            ],
+            "format": "objective",
+            "concepts": [
+              {
+                "id": "geo.map-scale",
+                "name": "Map scale: types & measurement",
+                "subject": "Geography",
+                "topic": "Map Work & Fieldwork",
+                "tier": "jamb",
+                "exams": [
+                  "JAMB",
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "geo.f-nigeria-environment"
+                ],
+                "prerequisiteNames": [
+                  "Nigeria's location & environment at a glance"
+                ],
+                "examWeight": 2,
+                "order": 475
+              },
+              {
+                "id": "geo.direction-bearing",
+                "name": "Direction, bearing & location on maps",
+                "subject": "Geography",
+                "topic": "Map Work & Fieldwork",
+                "tier": "jamb",
+                "exams": [
+                  "JAMB",
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "geo.map-scale"
+                ],
+                "prerequisiteNames": [
+                  "Map scale: types & measurement"
+                ],
+                "examWeight": 2,
+                "order": 476
+              },
+              {
+                "id": "geo.contours-relief",
+                "name": "Contours & relief representation",
+                "subject": "Geography",
+                "topic": "Map Work & Fieldwork",
+                "tier": "jamb",
+                "exams": [
+                  "JAMB",
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "geo.direction-bearing"
+                ],
+                "prerequisiteNames": [
+                  "Direction, bearing & location on maps"
+                ],
+                "examWeight": 2,
+                "order": 477
+              },
+              {
+                "id": "geo.map-interpretation",
+                "name": "Topographical map interpretation",
+                "subject": "Geography",
+                "topic": "Map Work & Fieldwork",
+                "tier": "jamb",
+                "exams": [
+                  "JAMB",
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "geo.contours-relief"
+                ],
+                "prerequisiteNames": [
+                  "Contours & relief representation"
+                ],
+                "examWeight": 2,
+                "order": 478
+              },
+              {
+                "id": "geo.fieldwork",
+                "name": "Fieldwork: observation, measurement & recording",
+                "subject": "Geography",
+                "topic": "Map Work & Fieldwork",
+                "tier": "jamb",
+                "exams": [
+                  "JAMB",
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "geo.map-interpretation"
+                ],
+                "prerequisiteNames": [
+                  "Topographical map interpretation"
+                ],
+                "examWeight": 2,
+                "order": 479
+              },
+              {
+                "id": "geo.gis-remote-sensing",
+                "name": "GIS, aerial photographs & remote sensing",
+                "subject": "Geography",
+                "topic": "Map Work & Fieldwork",
+                "tier": "jamb",
+                "exams": [
+                  "JAMB",
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "geo.fieldwork"
+                ],
+                "prerequisiteNames": [
+                  "Fieldwork: observation, measurement & recording"
+                ],
+                "examWeight": 2,
+                "order": 480
+              }
+            ]
+          },
+          {
+            "name": "Physical Geography: Earth, Rocks & Landforms",
+            "tier": "jamb",
+            "exams": [
+              "JAMB",
+              "WAEC"
+            ],
+            "format": "objective",
+            "concepts": [
+              {
+                "id": "geo.earth-movements",
+                "name": "Earth's movements: rotation, revolution & seasons",
+                "subject": "Geography",
+                "topic": "Physical Geography: Earth, Rocks & Landforms",
+                "tier": "jamb",
+                "exams": [
+                  "JAMB",
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "geo.gis-remote-sensing"
+                ],
+                "prerequisiteNames": [
+                  "GIS, aerial photographs & remote sensing"
+                ],
+                "examWeight": 2,
+                "order": 481
+              },
+              {
+                "id": "geo.earth-structure-plates",
+                "name": "Structure of the Earth & plate tectonics",
+                "subject": "Geography",
+                "topic": "Physical Geography: Earth, Rocks & Landforms",
+                "tier": "jamb",
+                "exams": [
+                  "JAMB",
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "geo.earth-movements"
+                ],
+                "prerequisiteNames": [
+                  "Earth's movements: rotation, revolution & seasons"
+                ],
+                "examWeight": 2,
+                "order": 482
+              },
+              {
+                "id": "geo.rocks-minerals",
+                "name": "Rocks & minerals: types and uses",
+                "subject": "Geography",
+                "topic": "Physical Geography: Earth, Rocks & Landforms",
+                "tier": "jamb",
+                "exams": [
+                  "JAMB",
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "geo.earth-structure-plates"
+                ],
+                "prerequisiteNames": [
+                  "Structure of the Earth & plate tectonics"
+                ],
+                "examWeight": 2,
+                "order": 483
+              },
+              {
+                "id": "geo.weathering-mass-movement",
+                "name": "Weathering & mass movement",
+                "subject": "Geography",
+                "topic": "Physical Geography: Earth, Rocks & Landforms",
+                "tier": "jamb",
+                "exams": [
+                  "JAMB",
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "geo.rocks-minerals"
+                ],
+                "prerequisiteNames": [
+                  "Rocks & minerals: types and uses"
+                ],
+                "examWeight": 2,
+                "order": 484
+              },
+              {
+                "id": "geo.river-landforms",
+                "name": "River processes & landforms",
+                "subject": "Geography",
+                "topic": "Physical Geography: Earth, Rocks & Landforms",
+                "tier": "jamb",
+                "exams": [
+                  "JAMB",
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "geo.weathering-mass-movement"
+                ],
+                "prerequisiteNames": [
+                  "Weathering & mass movement"
+                ],
+                "examWeight": 2,
+                "order": 485
+              },
+              {
+                "id": "geo.coastal-landforms",
+                "name": "Coastal processes & landforms",
+                "subject": "Geography",
+                "topic": "Physical Geography: Earth, Rocks & Landforms",
+                "tier": "jamb",
+                "exams": [
+                  "JAMB",
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "geo.river-landforms"
+                ],
+                "prerequisiteNames": [
+                  "River processes & landforms"
+                ],
+                "examWeight": 2,
+                "order": 486
+              },
+              {
+                "id": "geo.wind-ice-landforms",
+                "name": "Wind & ice (glacial) landforms",
+                "subject": "Geography",
+                "topic": "Physical Geography: Earth, Rocks & Landforms",
+                "tier": "jamb",
+                "exams": [
+                  "JAMB",
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "geo.coastal-landforms"
+                ],
+                "prerequisiteNames": [
+                  "Coastal processes & landforms"
+                ],
+                "examWeight": 2,
+                "order": 487
+              }
+            ]
+          },
+          {
+            "name": "Climate, Vegetation & Soils",
+            "tier": "jamb",
+            "exams": [
+              "JAMB",
+              "WAEC"
+            ],
+            "format": "objective",
+            "concepts": [
+              {
+                "id": "geo.atmosphere",
+                "name": "The atmosphere: layers & composition",
+                "subject": "Geography",
+                "topic": "Climate, Vegetation & Soils",
+                "tier": "jamb",
+                "exams": [
+                  "JAMB",
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "geo.wind-ice-landforms"
+                ],
+                "prerequisiteNames": [
+                  "Wind & ice (glacial) landforms"
+                ],
+                "examWeight": 2,
+                "order": 488
+              },
+              {
+                "id": "geo.pressure-winds",
+                "name": "Temperature, pressure belts & planetary winds",
+                "subject": "Geography",
+                "topic": "Climate, Vegetation & Soils",
+                "tier": "jamb",
+                "exams": [
+                  "JAMB",
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "geo.atmosphere"
+                ],
+                "prerequisiteNames": [
+                  "The atmosphere: layers & composition"
+                ],
+                "examWeight": 2,
+                "order": 489
+              },
+              {
+                "id": "geo.rainfall-humidity",
+                "name": "Humidity, rainfall types & distribution",
+                "subject": "Geography",
+                "topic": "Climate, Vegetation & Soils",
+                "tier": "jamb",
+                "exams": [
+                  "JAMB",
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "geo.pressure-winds"
+                ],
+                "prerequisiteNames": [
+                  "Temperature, pressure belts & planetary winds"
+                ],
+                "examWeight": 2,
+                "order": 490
+              },
+              {
+                "id": "geo.climate-types",
+                "name": "World climate types & climatic regions",
+                "subject": "Geography",
+                "topic": "Climate, Vegetation & Soils",
+                "tier": "jamb",
+                "exams": [
+                  "JAMB",
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "geo.rainfall-humidity"
+                ],
+                "prerequisiteNames": [
+                  "Humidity, rainfall types & distribution"
+                ],
+                "examWeight": 2,
+                "order": 491
+              },
+              {
+                "id": "geo.vegetation-soil-types",
+                "name": "World vegetation belts & soil types",
+                "subject": "Geography",
+                "topic": "Climate, Vegetation & Soils",
+                "tier": "jamb",
+                "exams": [
+                  "JAMB",
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "geo.climate-types"
+                ],
+                "prerequisiteNames": [
+                  "World climate types & climatic regions"
+                ],
+                "examWeight": 2,
+                "order": 492
+              },
+              {
+                "id": "geo.climate-change",
+                "name": "Climate change: causes, effects & responses",
+                "subject": "Geography",
+                "topic": "Climate, Vegetation & Soils",
+                "tier": "jamb",
+                "exams": [
+                  "JAMB",
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "geo.vegetation-soil-types"
+                ],
+                "prerequisiteNames": [
+                  "World vegetation belts & soil types"
+                ],
+                "examWeight": 2,
+                "order": 493
+              }
+            ]
+          },
+          {
+            "name": "Human Geography",
+            "tier": "jamb",
+            "exams": [
+              "JAMB",
+              "WAEC"
+            ],
+            "format": "objective",
+            "concepts": [
+              {
+                "id": "geo.population",
+                "name": "Population: distribution, density & growth",
+                "subject": "Geography",
+                "topic": "Human Geography",
+                "tier": "jamb",
+                "exams": [
+                  "JAMB",
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "geo.climate-change"
+                ],
+                "prerequisiteNames": [
+                  "Climate change: causes, effects & responses"
+                ],
+                "examWeight": 2,
+                "order": 494
+              },
+              {
+                "id": "geo.migration",
+                "name": "Migration: causes, types & effects",
+                "subject": "Geography",
+                "topic": "Human Geography",
+                "tier": "jamb",
+                "exams": [
+                  "JAMB",
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "geo.population"
+                ],
+                "prerequisiteNames": [
+                  "Population: distribution, density & growth"
+                ],
+                "examWeight": 2,
+                "order": 495
+              },
+              {
+                "id": "geo.settlements",
+                "name": "Settlements: types, patterns & functions",
+                "subject": "Geography",
+                "topic": "Human Geography",
+                "tier": "jamb",
+                "exams": [
+                  "JAMB",
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "geo.migration"
+                ],
+                "prerequisiteNames": [
+                  "Migration: causes, types & effects"
+                ],
+                "examWeight": 2,
+                "order": 496
+              },
+              {
+                "id": "geo.urbanisation",
+                "name": "Urbanisation & urban problems",
+                "subject": "Geography",
+                "topic": "Human Geography",
+                "tier": "jamb",
+                "exams": [
+                  "JAMB",
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "geo.settlements"
+                ],
+                "prerequisiteNames": [
+                  "Settlements: types, patterns & functions"
+                ],
+                "examWeight": 2,
+                "order": 497
+              },
+              {
+                "id": "geo.world-agriculture",
+                "name": "Agriculture: types & world agricultural systems",
+                "subject": "Geography",
+                "topic": "Human Geography",
+                "tier": "jamb",
+                "exams": [
+                  "JAMB",
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "geo.urbanisation"
+                ],
+                "prerequisiteNames": [
+                  "Urbanisation & urban problems"
+                ],
+                "examWeight": 2,
+                "order": 498
+              },
+              {
+                "id": "geo.mining-industry",
+                "name": "Mining, power & manufacturing industry",
+                "subject": "Geography",
+                "topic": "Human Geography",
+                "tier": "jamb",
+                "exams": [
+                  "JAMB",
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "geo.world-agriculture"
+                ],
+                "prerequisiteNames": [
+                  "Agriculture: types & world agricultural systems"
+                ],
+                "examWeight": 2,
+                "order": 499
+              },
+              {
+                "id": "geo.transport-trade-tourism",
+                "name": "Transport, trade & tourism",
+                "subject": "Geography",
+                "topic": "Human Geography",
+                "tier": "jamb",
+                "exams": [
+                  "JAMB",
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "geo.mining-industry"
+                ],
+                "prerequisiteNames": [
+                  "Mining, power & manufacturing industry"
+                ],
+                "examWeight": 2,
+                "order": 500
+              },
+              {
+                "id": "geo.environmental-hazards",
+                "name": "Environmental hazards & resource management",
+                "subject": "Geography",
+                "topic": "Human Geography",
+                "tier": "jamb",
+                "exams": [
+                  "JAMB",
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "geo.transport-trade-tourism"
+                ],
+                "prerequisiteNames": [
+                  "Transport, trade & tourism"
+                ],
+                "examWeight": 2,
+                "order": 501
+              }
+            ]
+          },
+          {
+            "name": "Regional Geography: Nigeria, West Africa & Africa",
+            "tier": "jamb",
+            "exams": [
+              "JAMB",
+              "WAEC"
+            ],
+            "format": "objective",
+            "concepts": [
+              {
+                "id": "geo.nigeria-physical",
+                "name": "Nigeria: relief, drainage & climate",
+                "subject": "Geography",
+                "topic": "Regional Geography: Nigeria, West Africa & Africa",
+                "tier": "jamb",
+                "exams": [
+                  "JAMB",
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "geo.environmental-hazards"
+                ],
+                "prerequisiteNames": [
+                  "Environmental hazards & resource management"
+                ],
+                "examWeight": 2,
+                "order": 502
+              },
+              {
+                "id": "geo.nigeria-vegetation-soils",
+                "name": "Nigeria: vegetation belts & soils",
+                "subject": "Geography",
+                "topic": "Regional Geography: Nigeria, West Africa & Africa",
+                "tier": "jamb",
+                "exams": [
+                  "JAMB",
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "geo.nigeria-physical"
+                ],
+                "prerequisiteNames": [
+                  "Nigeria: relief, drainage & climate"
+                ],
+                "examWeight": 2,
+                "order": 503
+              },
+              {
+                "id": "geo.nigeria-population-settlements",
+                "name": "Nigeria: population & settlements",
+                "subject": "Geography",
+                "topic": "Regional Geography: Nigeria, West Africa & Africa",
+                "tier": "jamb",
+                "exams": [
+                  "JAMB",
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "geo.nigeria-vegetation-soils"
+                ],
+                "prerequisiteNames": [
+                  "Nigeria: vegetation belts & soils"
+                ],
+                "examWeight": 2,
+                "order": 504
+              },
+              {
+                "id": "geo.nigeria-agriculture",
+                "name": "Nigeria: agriculture & food production",
+                "subject": "Geography",
+                "topic": "Regional Geography: Nigeria, West Africa & Africa",
+                "tier": "jamb",
+                "exams": [
+                  "JAMB",
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "geo.nigeria-population-settlements"
+                ],
+                "prerequisiteNames": [
+                  "Nigeria: population & settlements"
+                ],
+                "examWeight": 2,
+                "order": 505
+              },
+              {
+                "id": "geo.nigeria-minerals-industry",
+                "name": "Nigeria: minerals, petroleum & industry",
+                "subject": "Geography",
+                "topic": "Regional Geography: Nigeria, West Africa & Africa",
+                "tier": "jamb",
+                "exams": [
+                  "JAMB",
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "geo.nigeria-agriculture"
+                ],
+                "prerequisiteNames": [
+                  "Nigeria: agriculture & food production"
+                ],
+                "examWeight": 2,
+                "order": 506
+              },
+              {
+                "id": "geo.nigeria-transport-trade",
+                "name": "Nigeria: transport, trade & major towns",
+                "subject": "Geography",
+                "topic": "Regional Geography: Nigeria, West Africa & Africa",
+                "tier": "jamb",
+                "exams": [
+                  "JAMB",
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "geo.nigeria-minerals-industry"
+                ],
+                "prerequisiteNames": [
+                  "Nigeria: minerals, petroleum & industry"
+                ],
+                "examWeight": 2,
+                "order": 507
+              },
+              {
+                "id": "geo.west-africa-africa",
+                "name": "West Africa & Africa: regional overview",
+                "subject": "Geography",
+                "topic": "Regional Geography: Nigeria, West Africa & Africa",
+                "tier": "jamb",
+                "exams": [
+                  "JAMB",
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "geo.nigeria-transport-trade"
+                ],
+                "prerequisiteNames": [
+                  "Nigeria: transport, trade & major towns"
+                ],
+                "examWeight": 2,
+                "order": 508
               }
             ]
           }
@@ -9439,7 +11265,7 @@ export const CURRICULUM_DATA = {
                 "prerequisites": [],
                 "prerequisiteNames": [],
                 "examWeight": 2,
-                "order": 425
+                "order": 509
               },
               {
                 "id": "lit.dramatic-analysis",
@@ -9458,7 +11284,7 @@ export const CURRICULUM_DATA = {
                   "Drama forms & techniques"
                 ],
                 "examWeight": 2,
-                "order": 426
+                "order": 510
               }
             ]
           },
@@ -9483,7 +11309,7 @@ export const CURRICULUM_DATA = {
                 "prerequisites": [],
                 "prerequisiteNames": [],
                 "examWeight": 2,
-                "order": 427
+                "order": 511
               },
               {
                 "id": "lit.prose-analysis",
@@ -9502,7 +11328,7 @@ export const CURRICULUM_DATA = {
                   "Prose forms & elements"
                 ],
                 "examWeight": 2,
-                "order": 428
+                "order": 512
               }
             ]
           },
@@ -9527,7 +11353,7 @@ export const CURRICULUM_DATA = {
                 "prerequisites": [],
                 "prerequisiteNames": [],
                 "examWeight": 2,
-                "order": 429
+                "order": 513
               },
               {
                 "id": "lit.poetry-analysis",
@@ -9546,7 +11372,7 @@ export const CURRICULUM_DATA = {
                   "Poetic forms & devices"
                 ],
                 "examWeight": 2,
-                "order": 430
+                "order": 514
               }
             ]
           }
@@ -19770,6 +21596,2981 @@ export const CURRICULUM_DATA = {
             ]
           }
         ]
+      },
+      "Government": {
+        "topics": [
+          {
+            "name": "Foundation: People, Power & Rules",
+            "tier": "foundation",
+            "exams": [
+              "JAMB",
+              "WAEC"
+            ],
+            "format": "objective",
+            "concepts": [
+              {
+                "id": "gov.f-what-is-government",
+                "name": "What government is & why societies need it",
+                "subject": "Government",
+                "topic": "Foundation: People, Power & Rules",
+                "tier": "foundation",
+                "exams": [
+                  "JAMB",
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [],
+                "prerequisiteNames": [],
+                "examWeight": 0,
+                "order": 474
+              },
+              {
+                "id": "gov.f-state-nation",
+                "name": "State, nation & country basics",
+                "subject": "Government",
+                "topic": "Foundation: People, Power & Rules",
+                "tier": "foundation",
+                "exams": [
+                  "JAMB",
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "gov.f-what-is-government"
+                ],
+                "prerequisiteNames": [
+                  "What government is & why societies need it"
+                ],
+                "examWeight": 0,
+                "order": 475
+              },
+              {
+                "id": "gov.f-power-authority",
+                "name": "Power, authority & legitimacy basics",
+                "subject": "Government",
+                "topic": "Foundation: People, Power & Rules",
+                "tier": "foundation",
+                "exams": [
+                  "JAMB",
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "gov.f-state-nation"
+                ],
+                "prerequisiteNames": [
+                  "State, nation & country basics"
+                ],
+                "examWeight": 0,
+                "order": 476
+              },
+              {
+                "id": "gov.f-rules-laws",
+                "name": "Rules, laws & constitutions basics",
+                "subject": "Government",
+                "topic": "Foundation: People, Power & Rules",
+                "tier": "foundation",
+                "exams": [
+                  "JAMB",
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "gov.f-power-authority"
+                ],
+                "prerequisiteNames": [
+                  "Power, authority & legitimacy basics"
+                ],
+                "examWeight": 0,
+                "order": 477
+              },
+              {
+                "id": "gov.f-leaders-citizens",
+                "name": "Leaders, citizens & representation basics",
+                "subject": "Government",
+                "topic": "Foundation: People, Power & Rules",
+                "tier": "foundation",
+                "exams": [
+                  "JAMB",
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "gov.f-rules-laws"
+                ],
+                "prerequisiteNames": [
+                  "Rules, laws & constitutions basics"
+                ],
+                "examWeight": 0,
+                "order": 478
+              },
+              {
+                "id": "gov.f-nigeria-tiers",
+                "name": "Nigeria's tiers of government at a glance",
+                "subject": "Government",
+                "topic": "Foundation: People, Power & Rules",
+                "tier": "foundation",
+                "exams": [
+                  "JAMB",
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "gov.f-leaders-citizens"
+                ],
+                "prerequisiteNames": [
+                  "Leaders, citizens & representation basics"
+                ],
+                "examWeight": 0,
+                "order": 479
+              }
+            ]
+          },
+          {
+            "name": "Basic Political Concepts",
+            "tier": "jamb",
+            "exams": [
+              "JAMB",
+              "WAEC"
+            ],
+            "format": "objective",
+            "concepts": [
+              {
+                "id": "gov.basic-political-concepts",
+                "name": "Basic political concepts",
+                "subject": "Government",
+                "topic": "Basic Political Concepts",
+                "tier": "jamb",
+                "exams": [
+                  "JAMB",
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "gov.f-nigeria-tiers"
+                ],
+                "prerequisiteNames": [
+                  "Nigeria's tiers of government at a glance"
+                ],
+                "examWeight": 2,
+                "order": 480
+              },
+              {
+                "id": "gov.sovereignty",
+                "name": "Sovereignty & the state",
+                "subject": "Government",
+                "topic": "Basic Political Concepts",
+                "tier": "jamb",
+                "exams": [
+                  "JAMB",
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "gov.basic-political-concepts"
+                ],
+                "prerequisiteNames": [
+                  "Basic political concepts"
+                ],
+                "examWeight": 2,
+                "order": 481
+              },
+              {
+                "id": "gov.democracy",
+                "name": "Democracy: meaning, types & features",
+                "subject": "Government",
+                "topic": "Basic Political Concepts",
+                "tier": "jamb",
+                "exams": [
+                  "JAMB",
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "gov.sovereignty"
+                ],
+                "prerequisiteNames": [
+                  "Sovereignty & the state"
+                ],
+                "examWeight": 2,
+                "order": 482
+              },
+              {
+                "id": "gov.rule-of-law-rights",
+                "name": "Rule of law & fundamental human rights",
+                "subject": "Government",
+                "topic": "Basic Political Concepts",
+                "tier": "jamb",
+                "exams": [
+                  "JAMB",
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "gov.democracy"
+                ],
+                "prerequisiteNames": [
+                  "Democracy: meaning, types & features"
+                ],
+                "examWeight": 2,
+                "order": 483
+              },
+              {
+                "id": "gov.political-culture",
+                "name": "Political culture & political socialisation",
+                "subject": "Government",
+                "topic": "Basic Political Concepts",
+                "tier": "jamb",
+                "exams": [
+                  "JAMB",
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "gov.rule-of-law-rights"
+                ],
+                "prerequisiteNames": [
+                  "Rule of law & fundamental human rights"
+                ],
+                "examWeight": 2,
+                "order": 484
+              },
+              {
+                "id": "gov.political-ideologies",
+                "name": "Political ideologies: capitalism, socialism & communism",
+                "subject": "Government",
+                "topic": "Basic Political Concepts",
+                "tier": "jamb",
+                "exams": [
+                  "JAMB",
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "gov.political-culture"
+                ],
+                "prerequisiteNames": [
+                  "Political culture & political socialisation"
+                ],
+                "examWeight": 2,
+                "order": 485
+              },
+              {
+                "id": "gov.pressure-groups",
+                "name": "Pressure groups & public opinion",
+                "subject": "Government",
+                "topic": "Basic Political Concepts",
+                "tier": "jamb",
+                "exams": [
+                  "JAMB",
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "gov.political-ideologies"
+                ],
+                "prerequisiteNames": [
+                  "Political ideologies: capitalism, socialism & communism"
+                ],
+                "examWeight": 2,
+                "order": 486
+              }
+            ]
+          },
+          {
+            "name": "Constitutions & Constitutional Development",
+            "tier": "jamb",
+            "exams": [
+              "JAMB",
+              "WAEC"
+            ],
+            "format": "objective",
+            "concepts": [
+              {
+                "id": "gov.constitution-types",
+                "name": "Constitution: meaning, sources & types",
+                "subject": "Government",
+                "topic": "Constitutions & Constitutional Development",
+                "tier": "jamb",
+                "exams": [
+                  "JAMB",
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "gov.pressure-groups"
+                ],
+                "prerequisiteNames": [
+                  "Pressure groups & public opinion"
+                ],
+                "examWeight": 2,
+                "order": 487
+              },
+              {
+                "id": "gov.constitution-features",
+                "name": "Features of a good constitution & amendment",
+                "subject": "Government",
+                "topic": "Constitutions & Constitutional Development",
+                "tier": "jamb",
+                "exams": [
+                  "JAMB",
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "gov.constitution-types"
+                ],
+                "prerequisiteNames": [
+                  "Constitution: meaning, sources & types"
+                ],
+                "examWeight": 2,
+                "order": 488
+              },
+              {
+                "id": "gov.constitutional-development",
+                "name": "Constitutional development",
+                "subject": "Government",
+                "topic": "Constitutions & Constitutional Development",
+                "tier": "jamb",
+                "exams": [
+                  "JAMB",
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "gov.constitution-features"
+                ],
+                "prerequisiteNames": [
+                  "Features of a good constitution & amendment"
+                ],
+                "examWeight": 2,
+                "order": 489
+              },
+              {
+                "id": "gov.nigeria-constitutions-1914-1963",
+                "name": "Nigerian constitutions 1914-1963: Clifford to republican",
+                "subject": "Government",
+                "topic": "Constitutions & Constitutional Development",
+                "tier": "jamb",
+                "exams": [
+                  "JAMB",
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "gov.constitutional-development"
+                ],
+                "prerequisiteNames": [
+                  "Constitutional development"
+                ],
+                "examWeight": 2,
+                "order": 490
+              },
+              {
+                "id": "gov.nigeria-constitutions-1979-1999",
+                "name": "Nigerian constitutions 1979-1999 & the Fourth Republic",
+                "subject": "Government",
+                "topic": "Constitutions & Constitutional Development",
+                "tier": "jamb",
+                "exams": [
+                  "JAMB",
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "gov.nigeria-constitutions-1914-1963"
+                ],
+                "prerequisiteNames": [
+                  "Nigerian constitutions 1914-1963: Clifford to republican"
+                ],
+                "examWeight": 2,
+                "order": 491
+              }
+            ]
+          },
+          {
+            "name": "Organs & Systems of Government",
+            "tier": "jamb",
+            "exams": [
+              "JAMB",
+              "WAEC"
+            ],
+            "format": "objective",
+            "concepts": [
+              {
+                "id": "gov.organs-of-government",
+                "name": "Organs of government",
+                "subject": "Government",
+                "topic": "Organs & Systems of Government",
+                "tier": "jamb",
+                "exams": [
+                  "JAMB",
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "gov.nigeria-constitutions-1979-1999"
+                ],
+                "prerequisiteNames": [
+                  "Nigerian constitutions 1979-1999 & the Fourth Republic"
+                ],
+                "examWeight": 2,
+                "order": 492
+              },
+              {
+                "id": "gov.legislature",
+                "name": "The legislature: composition & functions",
+                "subject": "Government",
+                "topic": "Organs & Systems of Government",
+                "tier": "jamb",
+                "exams": [
+                  "JAMB",
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "gov.organs-of-government"
+                ],
+                "prerequisiteNames": [
+                  "Organs of government"
+                ],
+                "examWeight": 2,
+                "order": 493
+              },
+              {
+                "id": "gov.executive",
+                "name": "The executive: composition & functions",
+                "subject": "Government",
+                "topic": "Organs & Systems of Government",
+                "tier": "jamb",
+                "exams": [
+                  "JAMB",
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "gov.legislature"
+                ],
+                "prerequisiteNames": [
+                  "The legislature: composition & functions"
+                ],
+                "examWeight": 2,
+                "order": 494
+              },
+              {
+                "id": "gov.judiciary",
+                "name": "The judiciary: composition, functions & independence",
+                "subject": "Government",
+                "topic": "Organs & Systems of Government",
+                "tier": "jamb",
+                "exams": [
+                  "JAMB",
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "gov.executive"
+                ],
+                "prerequisiteNames": [
+                  "The executive: composition & functions"
+                ],
+                "examWeight": 2,
+                "order": 495
+              },
+              {
+                "id": "gov.separation-of-powers",
+                "name": "Separation of powers",
+                "subject": "Government",
+                "topic": "Organs & Systems of Government",
+                "tier": "jamb",
+                "exams": [
+                  "JAMB",
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "gov.judiciary"
+                ],
+                "prerequisiteNames": [
+                  "The judiciary: composition, functions & independence"
+                ],
+                "examWeight": 2,
+                "order": 496
+              },
+              {
+                "id": "gov.checks-balances",
+                "name": "Checks & balances",
+                "subject": "Government",
+                "topic": "Organs & Systems of Government",
+                "tier": "jamb",
+                "exams": [
+                  "JAMB",
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "gov.separation-of-powers"
+                ],
+                "prerequisiteNames": [
+                  "Separation of powers"
+                ],
+                "examWeight": 2,
+                "order": 497
+              },
+              {
+                "id": "gov.systems-of-government",
+                "name": "Systems of government: unitary, federal & confederal",
+                "subject": "Government",
+                "topic": "Organs & Systems of Government",
+                "tier": "jamb",
+                "exams": [
+                  "JAMB",
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "gov.checks-balances"
+                ],
+                "prerequisiteNames": [
+                  "Checks & balances"
+                ],
+                "examWeight": 2,
+                "order": 498
+              },
+              {
+                "id": "gov.parliamentary-presidential",
+                "name": "Parliamentary vs presidential systems",
+                "subject": "Government",
+                "topic": "Organs & Systems of Government",
+                "tier": "jamb",
+                "exams": [
+                  "JAMB",
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "gov.systems-of-government"
+                ],
+                "prerequisiteNames": [
+                  "Systems of government: unitary, federal & confederal"
+                ],
+                "examWeight": 2,
+                "order": 499
+              },
+              {
+                "id": "gov.monarchy-republic-military",
+                "name": "Monarchy, republic & military rule",
+                "subject": "Government",
+                "topic": "Organs & Systems of Government",
+                "tier": "jamb",
+                "exams": [
+                  "JAMB",
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "gov.parliamentary-presidential"
+                ],
+                "prerequisiteNames": [
+                  "Parliamentary vs presidential systems"
+                ],
+                "examWeight": 2,
+                "order": 500
+              }
+            ]
+          },
+          {
+            "name": "Federalism, Local Government & Public Service",
+            "tier": "jamb",
+            "exams": [
+              "JAMB",
+              "WAEC"
+            ],
+            "format": "objective",
+            "concepts": [
+              {
+                "id": "gov.federalism-features",
+                "name": "Federalism: features, merits & demerits",
+                "subject": "Government",
+                "topic": "Federalism, Local Government & Public Service",
+                "tier": "jamb",
+                "exams": [
+                  "JAMB",
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "gov.monarchy-republic-military"
+                ],
+                "prerequisiteNames": [
+                  "Monarchy, republic & military rule"
+                ],
+                "examWeight": 2,
+                "order": 501
+              },
+              {
+                "id": "gov.federalism-in-nigeria",
+                "name": "Federalism in Nigeria",
+                "subject": "Government",
+                "topic": "Federalism, Local Government & Public Service",
+                "tier": "jamb",
+                "exams": [
+                  "JAMB",
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "gov.federalism-features"
+                ],
+                "prerequisiteNames": [
+                  "Federalism: features, merits & demerits"
+                ],
+                "examWeight": 2,
+                "order": 502
+              },
+              {
+                "id": "gov.revenue-allocation",
+                "name": "Revenue allocation & fiscal federalism in Nigeria",
+                "subject": "Government",
+                "topic": "Federalism, Local Government & Public Service",
+                "tier": "jamb",
+                "exams": [
+                  "JAMB",
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "gov.federalism-in-nigeria"
+                ],
+                "prerequisiteNames": [
+                  "Federalism in Nigeria"
+                ],
+                "examWeight": 2,
+                "order": 503
+              },
+              {
+                "id": "gov.local-government",
+                "name": "Local government: functions, finance & problems",
+                "subject": "Government",
+                "topic": "Federalism, Local Government & Public Service",
+                "tier": "jamb",
+                "exams": [
+                  "JAMB",
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "gov.revenue-allocation"
+                ],
+                "prerequisiteNames": [
+                  "Revenue allocation & fiscal federalism in Nigeria"
+                ],
+                "examWeight": 2,
+                "order": 504
+              },
+              {
+                "id": "gov.civil-service",
+                "name": "The civil service & public corporations",
+                "subject": "Government",
+                "topic": "Federalism, Local Government & Public Service",
+                "tier": "jamb",
+                "exams": [
+                  "JAMB",
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "gov.local-government"
+                ],
+                "prerequisiteNames": [
+                  "Local government: functions, finance & problems"
+                ],
+                "examWeight": 2,
+                "order": 505
+              }
+            ]
+          },
+          {
+            "name": "Political Parties & Elections",
+            "tier": "jamb",
+            "exams": [
+              "JAMB",
+              "WAEC"
+            ],
+            "format": "objective",
+            "concepts": [
+              {
+                "id": "gov.political-parties-systems",
+                "name": "Political parties & party systems",
+                "subject": "Government",
+                "topic": "Political Parties & Elections",
+                "tier": "jamb",
+                "exams": [
+                  "JAMB",
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "gov.civil-service"
+                ],
+                "prerequisiteNames": [
+                  "The civil service & public corporations"
+                ],
+                "examWeight": 2,
+                "order": 506
+              },
+              {
+                "id": "gov.political-parties-elections",
+                "name": "Political parties & elections",
+                "subject": "Government",
+                "topic": "Political Parties & Elections",
+                "tier": "jamb",
+                "exams": [
+                  "JAMB",
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "gov.political-parties-systems"
+                ],
+                "prerequisiteNames": [
+                  "Political parties & party systems"
+                ],
+                "examWeight": 2,
+                "order": 507
+              },
+              {
+                "id": "gov.electoral-systems",
+                "name": "Electoral systems: simple majority & proportional representation",
+                "subject": "Government",
+                "topic": "Political Parties & Elections",
+                "tier": "jamb",
+                "exams": [
+                  "JAMB",
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "gov.political-parties-elections"
+                ],
+                "prerequisiteNames": [
+                  "Political parties & elections"
+                ],
+                "examWeight": 2,
+                "order": 508
+              },
+              {
+                "id": "gov.inec-elections",
+                "name": "Electoral commission (INEC) & conduct of elections",
+                "subject": "Government",
+                "topic": "Political Parties & Elections",
+                "tier": "jamb",
+                "exams": [
+                  "JAMB",
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "gov.electoral-systems"
+                ],
+                "prerequisiteNames": [
+                  "Electoral systems: simple majority & proportional representation"
+                ],
+                "examWeight": 2,
+                "order": 509
+              },
+              {
+                "id": "gov.franchise",
+                "name": "Franchise & suffrage: who can vote",
+                "subject": "Government",
+                "topic": "Political Parties & Elections",
+                "tier": "jamb",
+                "exams": [
+                  "JAMB",
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "gov.inec-elections"
+                ],
+                "prerequisiteNames": [
+                  "Electoral commission (INEC) & conduct of elections"
+                ],
+                "examWeight": 2,
+                "order": 510
+              },
+              {
+                "id": "gov.elections-nigeria",
+                "name": "Elections & electoral crises in Nigeria",
+                "subject": "Government",
+                "topic": "Political Parties & Elections",
+                "tier": "jamb",
+                "exams": [
+                  "JAMB",
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "gov.franchise"
+                ],
+                "prerequisiteNames": [
+                  "Franchise & suffrage: who can vote"
+                ],
+                "examWeight": 2,
+                "order": 511
+              }
+            ]
+          },
+          {
+            "name": "Nigerian Political History",
+            "tier": "jamb",
+            "exams": [
+              "JAMB",
+              "WAEC"
+            ],
+            "format": "objective",
+            "concepts": [
+              {
+                "id": "gov.precolonial-systems",
+                "name": "Pre-colonial political systems: Hausa-Fulani, Yoruba & Igbo",
+                "subject": "Government",
+                "topic": "Nigerian Political History",
+                "tier": "jamb",
+                "exams": [
+                  "JAMB",
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "gov.elections-nigeria"
+                ],
+                "prerequisiteNames": [
+                  "Elections & electoral crises in Nigeria"
+                ],
+                "examWeight": 2,
+                "order": 512
+              },
+              {
+                "id": "gov.colonial-administration",
+                "name": "Colonial administration: direct & indirect rule",
+                "subject": "Government",
+                "topic": "Nigerian Political History",
+                "tier": "jamb",
+                "exams": [
+                  "JAMB",
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "gov.precolonial-systems"
+                ],
+                "prerequisiteNames": [
+                  "Pre-colonial political systems: Hausa-Fulani, Yoruba & Igbo"
+                ],
+                "examWeight": 2,
+                "order": 513
+              },
+              {
+                "id": "gov.nationalism",
+                "name": "Nationalism & the struggle for independence",
+                "subject": "Government",
+                "topic": "Nigerian Political History",
+                "tier": "jamb",
+                "exams": [
+                  "JAMB",
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "gov.colonial-administration"
+                ],
+                "prerequisiteNames": [
+                  "Colonial administration: direct & indirect rule"
+                ],
+                "examWeight": 2,
+                "order": 514
+              },
+              {
+                "id": "gov.first-second-republics",
+                "name": "First & Second Republics: rise and fall",
+                "subject": "Government",
+                "topic": "Nigerian Political History",
+                "tier": "jamb",
+                "exams": [
+                  "JAMB",
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "gov.nationalism"
+                ],
+                "prerequisiteNames": [
+                  "Nationalism & the struggle for independence"
+                ],
+                "examWeight": 2,
+                "order": 515
+              },
+              {
+                "id": "gov.military-rule-nigeria",
+                "name": "Military rule in Nigeria 1966-1999",
+                "subject": "Government",
+                "topic": "Nigerian Political History",
+                "tier": "jamb",
+                "exams": [
+                  "JAMB",
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "gov.first-second-republics"
+                ],
+                "prerequisiteNames": [
+                  "First & Second Republics: rise and fall"
+                ],
+                "examWeight": 2,
+                "order": 516
+              },
+              {
+                "id": "gov.fourth-republic",
+                "name": "Fourth Republic & democratic consolidation since 1999",
+                "subject": "Government",
+                "topic": "Nigerian Political History",
+                "tier": "jamb",
+                "exams": [
+                  "JAMB",
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "gov.military-rule-nigeria"
+                ],
+                "prerequisiteNames": [
+                  "Military rule in Nigeria 1966-1999"
+                ],
+                "examWeight": 2,
+                "order": 517
+              }
+            ]
+          },
+          {
+            "name": "International Relations & Organisations",
+            "tier": "jamb",
+            "exams": [
+              "JAMB",
+              "WAEC"
+            ],
+            "format": "objective",
+            "concepts": [
+              {
+                "id": "gov.foreign-policy",
+                "name": "Foreign policy: meaning & determinants",
+                "subject": "Government",
+                "topic": "International Relations & Organisations",
+                "tier": "jamb",
+                "exams": [
+                  "JAMB",
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "gov.fourth-republic"
+                ],
+                "prerequisiteNames": [
+                  "Fourth Republic & democratic consolidation since 1999"
+                ],
+                "examWeight": 2,
+                "order": 518
+              },
+              {
+                "id": "gov.nigeria-foreign-policy",
+                "name": "Nigeria's foreign policy & Afrocentrism",
+                "subject": "Government",
+                "topic": "International Relations & Organisations",
+                "tier": "jamb",
+                "exams": [
+                  "JAMB",
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "gov.foreign-policy"
+                ],
+                "prerequisiteNames": [
+                  "Foreign policy: meaning & determinants"
+                ],
+                "examWeight": 2,
+                "order": 519
+              },
+              {
+                "id": "gov.ecowas",
+                "name": "ECOWAS: aims, organs, achievements & problems",
+                "subject": "Government",
+                "topic": "International Relations & Organisations",
+                "tier": "jamb",
+                "exams": [
+                  "JAMB",
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "gov.nigeria-foreign-policy"
+                ],
+                "prerequisiteNames": [
+                  "Nigeria's foreign policy & Afrocentrism"
+                ],
+                "examWeight": 2,
+                "order": 520
+              },
+              {
+                "id": "gov.african-union",
+                "name": "African Union (AU): aims, organs & challenges",
+                "subject": "Government",
+                "topic": "International Relations & Organisations",
+                "tier": "jamb",
+                "exams": [
+                  "JAMB",
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "gov.ecowas"
+                ],
+                "prerequisiteNames": [
+                  "ECOWAS: aims, organs, achievements & problems"
+                ],
+                "examWeight": 2,
+                "order": 521
+              },
+              {
+                "id": "gov.united-nations",
+                "name": "United Nations (UN): organs & functions",
+                "subject": "Government",
+                "topic": "International Relations & Organisations",
+                "tier": "jamb",
+                "exams": [
+                  "JAMB",
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "gov.african-union"
+                ],
+                "prerequisiteNames": [
+                  "African Union (AU): aims, organs & challenges"
+                ],
+                "examWeight": 2,
+                "order": 522
+              },
+              {
+                "id": "gov.commonwealth-opec",
+                "name": "Commonwealth, OPEC & other international organisations",
+                "subject": "Government",
+                "topic": "International Relations & Organisations",
+                "tier": "jamb",
+                "exams": [
+                  "JAMB",
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "gov.united-nations"
+                ],
+                "prerequisiteNames": [
+                  "United Nations (UN): organs & functions"
+                ],
+                "examWeight": 2,
+                "order": 523
+              }
+            ]
+          },
+          {
+            "name": "WAEC Government Theory Prep",
+            "tier": "jamb",
+            "exams": [
+              "WAEC"
+            ],
+            "format": "theory",
+            "concepts": [
+              {
+                "id": "gov.waec-essay-technique",
+                "name": "Theory: Government essay technique & marking points",
+                "subject": "Government",
+                "topic": "WAEC Government Theory Prep",
+                "tier": "jamb",
+                "exams": [
+                  "WAEC"
+                ],
+                "format": "theory",
+                "prerequisites": [
+                  "gov.commonwealth-opec"
+                ],
+                "prerequisiteNames": [
+                  "Commonwealth, OPEC & other international organisations"
+                ],
+                "examWeight": 2,
+                "order": 524
+              },
+              {
+                "id": "gov.waec-nigeria-essays",
+                "name": "Theory: Nigerian government essay topics",
+                "subject": "Government",
+                "topic": "WAEC Government Theory Prep",
+                "tier": "jamb",
+                "exams": [
+                  "WAEC"
+                ],
+                "format": "theory",
+                "prerequisites": [
+                  "gov.waec-essay-technique"
+                ],
+                "prerequisiteNames": [
+                  "Theory: Government essay technique & marking points"
+                ],
+                "examWeight": 2,
+                "order": 525
+              },
+              {
+                "id": "gov.waec-international-essays",
+                "name": "Theory: comparative & international essay topics",
+                "subject": "Government",
+                "topic": "WAEC Government Theory Prep",
+                "tier": "jamb",
+                "exams": [
+                  "WAEC"
+                ],
+                "format": "theory",
+                "prerequisites": [
+                  "gov.waec-nigeria-essays"
+                ],
+                "prerequisiteNames": [
+                  "Theory: Nigerian government essay topics"
+                ],
+                "examWeight": 2,
+                "order": 526
+              }
+            ]
+          }
+        ]
+      },
+      "Geography": {
+        "topics": [
+          {
+            "name": "Foundation: Earth, Maps & Our Environment",
+            "tier": "foundation",
+            "exams": [
+              "JAMB",
+              "WAEC"
+            ],
+            "format": "objective",
+            "concepts": [
+              {
+                "id": "geo.f-earth-shape",
+                "name": "The Earth: shape, size & rotation basics",
+                "subject": "Geography",
+                "topic": "Foundation: Earth, Maps & Our Environment",
+                "tier": "foundation",
+                "exams": [
+                  "JAMB",
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [],
+                "prerequisiteNames": [],
+                "examWeight": 0,
+                "order": 527
+              },
+              {
+                "id": "geo.f-latitude-longitude",
+                "name": "Latitude, longitude & the globe basics",
+                "subject": "Geography",
+                "topic": "Foundation: Earth, Maps & Our Environment",
+                "tier": "foundation",
+                "exams": [
+                  "JAMB",
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "geo.f-earth-shape"
+                ],
+                "prerequisiteNames": [
+                  "The Earth: shape, size & rotation basics"
+                ],
+                "examWeight": 0,
+                "order": 528
+              },
+              {
+                "id": "geo.f-maps-globes",
+                "name": "Maps & globes: types and uses basics",
+                "subject": "Geography",
+                "topic": "Foundation: Earth, Maps & Our Environment",
+                "tier": "foundation",
+                "exams": [
+                  "JAMB",
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "geo.f-latitude-longitude"
+                ],
+                "prerequisiteNames": [
+                  "Latitude, longitude & the globe basics"
+                ],
+                "examWeight": 0,
+                "order": 529
+              },
+              {
+                "id": "geo.f-weather-climate",
+                "name": "Weather & climate basics",
+                "subject": "Geography",
+                "topic": "Foundation: Earth, Maps & Our Environment",
+                "tier": "foundation",
+                "exams": [
+                  "JAMB",
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "geo.f-maps-globes"
+                ],
+                "prerequisiteNames": [
+                  "Maps & globes: types and uses basics"
+                ],
+                "examWeight": 0,
+                "order": 530
+              },
+              {
+                "id": "geo.f-landforms",
+                "name": "Landforms & water bodies basics",
+                "subject": "Geography",
+                "topic": "Foundation: Earth, Maps & Our Environment",
+                "tier": "foundation",
+                "exams": [
+                  "JAMB",
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "geo.f-weather-climate"
+                ],
+                "prerequisiteNames": [
+                  "Weather & climate basics"
+                ],
+                "examWeight": 0,
+                "order": 531
+              },
+              {
+                "id": "geo.f-nigeria-environment",
+                "name": "Nigeria's location & environment at a glance",
+                "subject": "Geography",
+                "topic": "Foundation: Earth, Maps & Our Environment",
+                "tier": "foundation",
+                "exams": [
+                  "JAMB",
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "geo.f-landforms"
+                ],
+                "prerequisiteNames": [
+                  "Landforms & water bodies basics"
+                ],
+                "examWeight": 0,
+                "order": 532
+              }
+            ]
+          },
+          {
+            "name": "Map Work & Fieldwork",
+            "tier": "jamb",
+            "exams": [
+              "JAMB",
+              "WAEC"
+            ],
+            "format": "objective",
+            "concepts": [
+              {
+                "id": "geo.map-scale",
+                "name": "Map scale: types & measurement",
+                "subject": "Geography",
+                "topic": "Map Work & Fieldwork",
+                "tier": "jamb",
+                "exams": [
+                  "JAMB",
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "geo.f-nigeria-environment"
+                ],
+                "prerequisiteNames": [
+                  "Nigeria's location & environment at a glance"
+                ],
+                "examWeight": 2,
+                "order": 533
+              },
+              {
+                "id": "geo.direction-bearing",
+                "name": "Direction, bearing & location on maps",
+                "subject": "Geography",
+                "topic": "Map Work & Fieldwork",
+                "tier": "jamb",
+                "exams": [
+                  "JAMB",
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "geo.map-scale"
+                ],
+                "prerequisiteNames": [
+                  "Map scale: types & measurement"
+                ],
+                "examWeight": 2,
+                "order": 534
+              },
+              {
+                "id": "geo.contours-relief",
+                "name": "Contours & relief representation",
+                "subject": "Geography",
+                "topic": "Map Work & Fieldwork",
+                "tier": "jamb",
+                "exams": [
+                  "JAMB",
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "geo.direction-bearing"
+                ],
+                "prerequisiteNames": [
+                  "Direction, bearing & location on maps"
+                ],
+                "examWeight": 2,
+                "order": 535
+              },
+              {
+                "id": "geo.map-interpretation",
+                "name": "Topographical map interpretation",
+                "subject": "Geography",
+                "topic": "Map Work & Fieldwork",
+                "tier": "jamb",
+                "exams": [
+                  "JAMB",
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "geo.contours-relief"
+                ],
+                "prerequisiteNames": [
+                  "Contours & relief representation"
+                ],
+                "examWeight": 2,
+                "order": 536
+              },
+              {
+                "id": "geo.fieldwork",
+                "name": "Fieldwork: observation, measurement & recording",
+                "subject": "Geography",
+                "topic": "Map Work & Fieldwork",
+                "tier": "jamb",
+                "exams": [
+                  "JAMB",
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "geo.map-interpretation"
+                ],
+                "prerequisiteNames": [
+                  "Topographical map interpretation"
+                ],
+                "examWeight": 2,
+                "order": 537
+              },
+              {
+                "id": "geo.gis-remote-sensing",
+                "name": "GIS, aerial photographs & remote sensing",
+                "subject": "Geography",
+                "topic": "Map Work & Fieldwork",
+                "tier": "jamb",
+                "exams": [
+                  "JAMB",
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "geo.fieldwork"
+                ],
+                "prerequisiteNames": [
+                  "Fieldwork: observation, measurement & recording"
+                ],
+                "examWeight": 2,
+                "order": 538
+              }
+            ]
+          },
+          {
+            "name": "Physical Geography: Earth, Rocks & Landforms",
+            "tier": "jamb",
+            "exams": [
+              "JAMB",
+              "WAEC"
+            ],
+            "format": "objective",
+            "concepts": [
+              {
+                "id": "geo.earth-movements",
+                "name": "Earth's movements: rotation, revolution & seasons",
+                "subject": "Geography",
+                "topic": "Physical Geography: Earth, Rocks & Landforms",
+                "tier": "jamb",
+                "exams": [
+                  "JAMB",
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "geo.gis-remote-sensing"
+                ],
+                "prerequisiteNames": [
+                  "GIS, aerial photographs & remote sensing"
+                ],
+                "examWeight": 2,
+                "order": 539
+              },
+              {
+                "id": "geo.earth-structure-plates",
+                "name": "Structure of the Earth & plate tectonics",
+                "subject": "Geography",
+                "topic": "Physical Geography: Earth, Rocks & Landforms",
+                "tier": "jamb",
+                "exams": [
+                  "JAMB",
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "geo.earth-movements"
+                ],
+                "prerequisiteNames": [
+                  "Earth's movements: rotation, revolution & seasons"
+                ],
+                "examWeight": 2,
+                "order": 540
+              },
+              {
+                "id": "geo.rocks-minerals",
+                "name": "Rocks & minerals: types and uses",
+                "subject": "Geography",
+                "topic": "Physical Geography: Earth, Rocks & Landforms",
+                "tier": "jamb",
+                "exams": [
+                  "JAMB",
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "geo.earth-structure-plates"
+                ],
+                "prerequisiteNames": [
+                  "Structure of the Earth & plate tectonics"
+                ],
+                "examWeight": 2,
+                "order": 541
+              },
+              {
+                "id": "geo.weathering-mass-movement",
+                "name": "Weathering & mass movement",
+                "subject": "Geography",
+                "topic": "Physical Geography: Earth, Rocks & Landforms",
+                "tier": "jamb",
+                "exams": [
+                  "JAMB",
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "geo.rocks-minerals"
+                ],
+                "prerequisiteNames": [
+                  "Rocks & minerals: types and uses"
+                ],
+                "examWeight": 2,
+                "order": 542
+              },
+              {
+                "id": "geo.river-landforms",
+                "name": "River processes & landforms",
+                "subject": "Geography",
+                "topic": "Physical Geography: Earth, Rocks & Landforms",
+                "tier": "jamb",
+                "exams": [
+                  "JAMB",
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "geo.weathering-mass-movement"
+                ],
+                "prerequisiteNames": [
+                  "Weathering & mass movement"
+                ],
+                "examWeight": 2,
+                "order": 543
+              },
+              {
+                "id": "geo.coastal-landforms",
+                "name": "Coastal processes & landforms",
+                "subject": "Geography",
+                "topic": "Physical Geography: Earth, Rocks & Landforms",
+                "tier": "jamb",
+                "exams": [
+                  "JAMB",
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "geo.river-landforms"
+                ],
+                "prerequisiteNames": [
+                  "River processes & landforms"
+                ],
+                "examWeight": 2,
+                "order": 544
+              },
+              {
+                "id": "geo.wind-ice-landforms",
+                "name": "Wind & ice (glacial) landforms",
+                "subject": "Geography",
+                "topic": "Physical Geography: Earth, Rocks & Landforms",
+                "tier": "jamb",
+                "exams": [
+                  "JAMB",
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "geo.coastal-landforms"
+                ],
+                "prerequisiteNames": [
+                  "Coastal processes & landforms"
+                ],
+                "examWeight": 2,
+                "order": 545
+              }
+            ]
+          },
+          {
+            "name": "Climate, Vegetation & Soils",
+            "tier": "jamb",
+            "exams": [
+              "JAMB",
+              "WAEC"
+            ],
+            "format": "objective",
+            "concepts": [
+              {
+                "id": "geo.atmosphere",
+                "name": "The atmosphere: layers & composition",
+                "subject": "Geography",
+                "topic": "Climate, Vegetation & Soils",
+                "tier": "jamb",
+                "exams": [
+                  "JAMB",
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "geo.wind-ice-landforms"
+                ],
+                "prerequisiteNames": [
+                  "Wind & ice (glacial) landforms"
+                ],
+                "examWeight": 2,
+                "order": 546
+              },
+              {
+                "id": "geo.pressure-winds",
+                "name": "Temperature, pressure belts & planetary winds",
+                "subject": "Geography",
+                "topic": "Climate, Vegetation & Soils",
+                "tier": "jamb",
+                "exams": [
+                  "JAMB",
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "geo.atmosphere"
+                ],
+                "prerequisiteNames": [
+                  "The atmosphere: layers & composition"
+                ],
+                "examWeight": 2,
+                "order": 547
+              },
+              {
+                "id": "geo.rainfall-humidity",
+                "name": "Humidity, rainfall types & distribution",
+                "subject": "Geography",
+                "topic": "Climate, Vegetation & Soils",
+                "tier": "jamb",
+                "exams": [
+                  "JAMB",
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "geo.pressure-winds"
+                ],
+                "prerequisiteNames": [
+                  "Temperature, pressure belts & planetary winds"
+                ],
+                "examWeight": 2,
+                "order": 548
+              },
+              {
+                "id": "geo.climate-types",
+                "name": "World climate types & climatic regions",
+                "subject": "Geography",
+                "topic": "Climate, Vegetation & Soils",
+                "tier": "jamb",
+                "exams": [
+                  "JAMB",
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "geo.rainfall-humidity"
+                ],
+                "prerequisiteNames": [
+                  "Humidity, rainfall types & distribution"
+                ],
+                "examWeight": 2,
+                "order": 549
+              },
+              {
+                "id": "geo.vegetation-soil-types",
+                "name": "World vegetation belts & soil types",
+                "subject": "Geography",
+                "topic": "Climate, Vegetation & Soils",
+                "tier": "jamb",
+                "exams": [
+                  "JAMB",
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "geo.climate-types"
+                ],
+                "prerequisiteNames": [
+                  "World climate types & climatic regions"
+                ],
+                "examWeight": 2,
+                "order": 550
+              },
+              {
+                "id": "geo.climate-change",
+                "name": "Climate change: causes, effects & responses",
+                "subject": "Geography",
+                "topic": "Climate, Vegetation & Soils",
+                "tier": "jamb",
+                "exams": [
+                  "JAMB",
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "geo.vegetation-soil-types"
+                ],
+                "prerequisiteNames": [
+                  "World vegetation belts & soil types"
+                ],
+                "examWeight": 2,
+                "order": 551
+              }
+            ]
+          },
+          {
+            "name": "Human Geography",
+            "tier": "jamb",
+            "exams": [
+              "JAMB",
+              "WAEC"
+            ],
+            "format": "objective",
+            "concepts": [
+              {
+                "id": "geo.population",
+                "name": "Population: distribution, density & growth",
+                "subject": "Geography",
+                "topic": "Human Geography",
+                "tier": "jamb",
+                "exams": [
+                  "JAMB",
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "geo.climate-change"
+                ],
+                "prerequisiteNames": [
+                  "Climate change: causes, effects & responses"
+                ],
+                "examWeight": 2,
+                "order": 552
+              },
+              {
+                "id": "geo.migration",
+                "name": "Migration: causes, types & effects",
+                "subject": "Geography",
+                "topic": "Human Geography",
+                "tier": "jamb",
+                "exams": [
+                  "JAMB",
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "geo.population"
+                ],
+                "prerequisiteNames": [
+                  "Population: distribution, density & growth"
+                ],
+                "examWeight": 2,
+                "order": 553
+              },
+              {
+                "id": "geo.settlements",
+                "name": "Settlements: types, patterns & functions",
+                "subject": "Geography",
+                "topic": "Human Geography",
+                "tier": "jamb",
+                "exams": [
+                  "JAMB",
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "geo.migration"
+                ],
+                "prerequisiteNames": [
+                  "Migration: causes, types & effects"
+                ],
+                "examWeight": 2,
+                "order": 554
+              },
+              {
+                "id": "geo.urbanisation",
+                "name": "Urbanisation & urban problems",
+                "subject": "Geography",
+                "topic": "Human Geography",
+                "tier": "jamb",
+                "exams": [
+                  "JAMB",
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "geo.settlements"
+                ],
+                "prerequisiteNames": [
+                  "Settlements: types, patterns & functions"
+                ],
+                "examWeight": 2,
+                "order": 555
+              },
+              {
+                "id": "geo.world-agriculture",
+                "name": "Agriculture: types & world agricultural systems",
+                "subject": "Geography",
+                "topic": "Human Geography",
+                "tier": "jamb",
+                "exams": [
+                  "JAMB",
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "geo.urbanisation"
+                ],
+                "prerequisiteNames": [
+                  "Urbanisation & urban problems"
+                ],
+                "examWeight": 2,
+                "order": 556
+              },
+              {
+                "id": "geo.mining-industry",
+                "name": "Mining, power & manufacturing industry",
+                "subject": "Geography",
+                "topic": "Human Geography",
+                "tier": "jamb",
+                "exams": [
+                  "JAMB",
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "geo.world-agriculture"
+                ],
+                "prerequisiteNames": [
+                  "Agriculture: types & world agricultural systems"
+                ],
+                "examWeight": 2,
+                "order": 557
+              },
+              {
+                "id": "geo.transport-trade-tourism",
+                "name": "Transport, trade & tourism",
+                "subject": "Geography",
+                "topic": "Human Geography",
+                "tier": "jamb",
+                "exams": [
+                  "JAMB",
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "geo.mining-industry"
+                ],
+                "prerequisiteNames": [
+                  "Mining, power & manufacturing industry"
+                ],
+                "examWeight": 2,
+                "order": 558
+              },
+              {
+                "id": "geo.environmental-hazards",
+                "name": "Environmental hazards & resource management",
+                "subject": "Geography",
+                "topic": "Human Geography",
+                "tier": "jamb",
+                "exams": [
+                  "JAMB",
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "geo.transport-trade-tourism"
+                ],
+                "prerequisiteNames": [
+                  "Transport, trade & tourism"
+                ],
+                "examWeight": 2,
+                "order": 559
+              }
+            ]
+          },
+          {
+            "name": "Regional Geography: Nigeria, West Africa & Africa",
+            "tier": "jamb",
+            "exams": [
+              "JAMB",
+              "WAEC"
+            ],
+            "format": "objective",
+            "concepts": [
+              {
+                "id": "geo.nigeria-physical",
+                "name": "Nigeria: relief, drainage & climate",
+                "subject": "Geography",
+                "topic": "Regional Geography: Nigeria, West Africa & Africa",
+                "tier": "jamb",
+                "exams": [
+                  "JAMB",
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "geo.environmental-hazards"
+                ],
+                "prerequisiteNames": [
+                  "Environmental hazards & resource management"
+                ],
+                "examWeight": 2,
+                "order": 560
+              },
+              {
+                "id": "geo.nigeria-vegetation-soils",
+                "name": "Nigeria: vegetation belts & soils",
+                "subject": "Geography",
+                "topic": "Regional Geography: Nigeria, West Africa & Africa",
+                "tier": "jamb",
+                "exams": [
+                  "JAMB",
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "geo.nigeria-physical"
+                ],
+                "prerequisiteNames": [
+                  "Nigeria: relief, drainage & climate"
+                ],
+                "examWeight": 2,
+                "order": 561
+              },
+              {
+                "id": "geo.nigeria-population-settlements",
+                "name": "Nigeria: population & settlements",
+                "subject": "Geography",
+                "topic": "Regional Geography: Nigeria, West Africa & Africa",
+                "tier": "jamb",
+                "exams": [
+                  "JAMB",
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "geo.nigeria-vegetation-soils"
+                ],
+                "prerequisiteNames": [
+                  "Nigeria: vegetation belts & soils"
+                ],
+                "examWeight": 2,
+                "order": 562
+              },
+              {
+                "id": "geo.nigeria-agriculture",
+                "name": "Nigeria: agriculture & food production",
+                "subject": "Geography",
+                "topic": "Regional Geography: Nigeria, West Africa & Africa",
+                "tier": "jamb",
+                "exams": [
+                  "JAMB",
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "geo.nigeria-population-settlements"
+                ],
+                "prerequisiteNames": [
+                  "Nigeria: population & settlements"
+                ],
+                "examWeight": 2,
+                "order": 563
+              },
+              {
+                "id": "geo.nigeria-minerals-industry",
+                "name": "Nigeria: minerals, petroleum & industry",
+                "subject": "Geography",
+                "topic": "Regional Geography: Nigeria, West Africa & Africa",
+                "tier": "jamb",
+                "exams": [
+                  "JAMB",
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "geo.nigeria-agriculture"
+                ],
+                "prerequisiteNames": [
+                  "Nigeria: agriculture & food production"
+                ],
+                "examWeight": 2,
+                "order": 564
+              },
+              {
+                "id": "geo.nigeria-transport-trade",
+                "name": "Nigeria: transport, trade & major towns",
+                "subject": "Geography",
+                "topic": "Regional Geography: Nigeria, West Africa & Africa",
+                "tier": "jamb",
+                "exams": [
+                  "JAMB",
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "geo.nigeria-minerals-industry"
+                ],
+                "prerequisiteNames": [
+                  "Nigeria: minerals, petroleum & industry"
+                ],
+                "examWeight": 2,
+                "order": 565
+              },
+              {
+                "id": "geo.west-africa-africa",
+                "name": "West Africa & Africa: regional overview",
+                "subject": "Geography",
+                "topic": "Regional Geography: Nigeria, West Africa & Africa",
+                "tier": "jamb",
+                "exams": [
+                  "JAMB",
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "geo.nigeria-transport-trade"
+                ],
+                "prerequisiteNames": [
+                  "Nigeria: transport, trade & major towns"
+                ],
+                "examWeight": 2,
+                "order": 566
+              }
+            ]
+          },
+          {
+            "name": "WAEC Geography Practical Prep",
+            "tier": "jamb",
+            "exams": [
+              "WAEC"
+            ],
+            "format": "practical",
+            "concepts": [
+              {
+                "id": "geo.waec-map-practical",
+                "name": "Practical: map calculation & sketch-map skills",
+                "subject": "Geography",
+                "topic": "WAEC Geography Practical Prep",
+                "tier": "jamb",
+                "exams": [
+                  "WAEC"
+                ],
+                "format": "practical",
+                "prerequisites": [
+                  "geo.west-africa-africa"
+                ],
+                "prerequisiteNames": [
+                  "West Africa & Africa: regional overview"
+                ],
+                "examWeight": 2,
+                "order": 567
+              },
+              {
+                "id": "geo.waec-weather-instruments",
+                "name": "Practical: weather instruments & records",
+                "subject": "Geography",
+                "topic": "WAEC Geography Practical Prep",
+                "tier": "jamb",
+                "exams": [
+                  "WAEC"
+                ],
+                "format": "practical",
+                "prerequisites": [
+                  "geo.waec-map-practical"
+                ],
+                "prerequisiteNames": [
+                  "Practical: map calculation & sketch-map skills"
+                ],
+                "examWeight": 2,
+                "order": 568
+              },
+              {
+                "id": "geo.waec-fieldwork-practical",
+                "name": "Practical: fieldwork report & data presentation",
+                "subject": "Geography",
+                "topic": "WAEC Geography Practical Prep",
+                "tier": "jamb",
+                "exams": [
+                  "WAEC"
+                ],
+                "format": "practical",
+                "prerequisites": [
+                  "geo.waec-weather-instruments"
+                ],
+                "prerequisiteNames": [
+                  "Practical: weather instruments & records"
+                ],
+                "examWeight": 2,
+                "order": 569
+              }
+            ]
+          }
+        ]
+      },
+      "Agricultural Science": {
+        "topics": [
+          {
+            "name": "Foundation: Farming & Living Things",
+            "tier": "foundation",
+            "exams": [
+              "WAEC"
+            ],
+            "format": "objective",
+            "concepts": [
+              {
+                "id": "agric.f-what-is-agriculture",
+                "name": "What agriculture is & why it matters",
+                "subject": "Agricultural Science",
+                "topic": "Foundation: Farming & Living Things",
+                "tier": "foundation",
+                "exams": [
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [],
+                "prerequisiteNames": [],
+                "examWeight": 0,
+                "order": 570
+              },
+              {
+                "id": "agric.f-farm-tools",
+                "name": "Farm tools & simple equipment basics",
+                "subject": "Agricultural Science",
+                "topic": "Foundation: Farming & Living Things",
+                "tier": "foundation",
+                "exams": [
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "agric.f-what-is-agriculture"
+                ],
+                "prerequisiteNames": [
+                  "What agriculture is & why it matters"
+                ],
+                "examWeight": 0,
+                "order": 571
+              },
+              {
+                "id": "agric.f-crops-animals",
+                "name": "Crops & farm animals at a glance",
+                "subject": "Agricultural Science",
+                "topic": "Foundation: Farming & Living Things",
+                "tier": "foundation",
+                "exams": [
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "agric.f-farm-tools"
+                ],
+                "prerequisiteNames": [
+                  "Farm tools & simple equipment basics"
+                ],
+                "examWeight": 0,
+                "order": 572
+              },
+              {
+                "id": "agric.f-soil-basics",
+                "name": "Soil basics: what plants need",
+                "subject": "Agricultural Science",
+                "topic": "Foundation: Farming & Living Things",
+                "tier": "foundation",
+                "exams": [
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "agric.f-crops-animals"
+                ],
+                "prerequisiteNames": [
+                  "Crops & farm animals at a glance"
+                ],
+                "examWeight": 0,
+                "order": 573
+              },
+              {
+                "id": "agric.f-seasons-farming",
+                "name": "Seasons, rainfall & the farming calendar",
+                "subject": "Agricultural Science",
+                "topic": "Foundation: Farming & Living Things",
+                "tier": "foundation",
+                "exams": [
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "agric.f-soil-basics"
+                ],
+                "prerequisiteNames": [
+                  "Soil basics: what plants need"
+                ],
+                "examWeight": 0,
+                "order": 574
+              },
+              {
+                "id": "agric.f-food-security",
+                "name": "Food, nutrition & food security basics",
+                "subject": "Agricultural Science",
+                "topic": "Foundation: Farming & Living Things",
+                "tier": "foundation",
+                "exams": [
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "agric.f-seasons-farming"
+                ],
+                "prerequisiteNames": [
+                  "Seasons, rainfall & the farming calendar"
+                ],
+                "examWeight": 0,
+                "order": 575
+              }
+            ]
+          },
+          {
+            "name": "Soil Science",
+            "tier": "jamb",
+            "exams": [
+              "WAEC"
+            ],
+            "format": "objective",
+            "concepts": [
+              {
+                "id": "agric.soil-formation-profile",
+                "name": "Soil formation & soil profile",
+                "subject": "Agricultural Science",
+                "topic": "Soil Science",
+                "tier": "jamb",
+                "exams": [
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "agric.f-food-security"
+                ],
+                "prerequisiteNames": [
+                  "Food, nutrition & food security basics"
+                ],
+                "examWeight": 2,
+                "order": 576
+              },
+              {
+                "id": "agric.soil-types-properties",
+                "name": "Soil types & physical properties",
+                "subject": "Agricultural Science",
+                "topic": "Soil Science",
+                "tier": "jamb",
+                "exams": [
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "agric.soil-formation-profile"
+                ],
+                "prerequisiteNames": [
+                  "Soil formation & soil profile"
+                ],
+                "examWeight": 2,
+                "order": 577
+              },
+              {
+                "id": "agric.soil-fertility-npk",
+                "name": "Soil fertility & plant nutrients (NPK)",
+                "subject": "Agricultural Science",
+                "topic": "Soil Science",
+                "tier": "jamb",
+                "exams": [
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "agric.soil-types-properties"
+                ],
+                "prerequisiteNames": [
+                  "Soil types & physical properties"
+                ],
+                "examWeight": 2,
+                "order": 578
+              },
+              {
+                "id": "agric.soil-water-air",
+                "name": "Soil water, air & temperature",
+                "subject": "Agricultural Science",
+                "topic": "Soil Science",
+                "tier": "jamb",
+                "exams": [
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "agric.soil-fertility-npk"
+                ],
+                "prerequisiteNames": [
+                  "Soil fertility & plant nutrients (NPK)"
+                ],
+                "examWeight": 2,
+                "order": 579
+              },
+              {
+                "id": "agric.soil-erosion-conservation",
+                "name": "Soil erosion & conservation",
+                "subject": "Agricultural Science",
+                "topic": "Soil Science",
+                "tier": "jamb",
+                "exams": [
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "agric.soil-water-air"
+                ],
+                "prerequisiteNames": [
+                  "Soil water, air & temperature"
+                ],
+                "examWeight": 2,
+                "order": 580
+              },
+              {
+                "id": "agric.fertilisers-manures",
+                "name": "Fertilisers & manures: types and application",
+                "subject": "Agricultural Science",
+                "topic": "Soil Science",
+                "tier": "jamb",
+                "exams": [
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "agric.soil-erosion-conservation"
+                ],
+                "prerequisiteNames": [
+                  "Soil erosion & conservation"
+                ],
+                "examWeight": 2,
+                "order": 581
+              }
+            ]
+          },
+          {
+            "name": "Crop Production",
+            "tier": "jamb",
+            "exams": [
+              "WAEC"
+            ],
+            "format": "objective",
+            "concepts": [
+              {
+                "id": "agric.crop-classification-systems",
+                "name": "Classification of crops & cropping systems",
+                "subject": "Agricultural Science",
+                "topic": "Crop Production",
+                "tier": "jamb",
+                "exams": [
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "agric.fertilisers-manures"
+                ],
+                "prerequisiteNames": [
+                  "Fertilisers & manures: types and application"
+                ],
+                "examWeight": 2,
+                "order": 582
+              },
+              {
+                "id": "agric.land-preparation-planting",
+                "name": "Land preparation & planting methods",
+                "subject": "Agricultural Science",
+                "topic": "Crop Production",
+                "tier": "jamb",
+                "exams": [
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "agric.crop-classification-systems"
+                ],
+                "prerequisiteNames": [
+                  "Classification of crops & cropping systems"
+                ],
+                "examWeight": 2,
+                "order": 583
+              },
+              {
+                "id": "agric.crop-propagation",
+                "name": "Crop propagation: seeds & vegetative methods",
+                "subject": "Agricultural Science",
+                "topic": "Crop Production",
+                "tier": "jamb",
+                "exams": [
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "agric.land-preparation-planting"
+                ],
+                "prerequisiteNames": [
+                  "Land preparation & planting methods"
+                ],
+                "examWeight": 2,
+                "order": 584
+              },
+              {
+                "id": "agric.cereals-legumes",
+                "name": "Cereals & legumes production (maize, rice, cowpea)",
+                "subject": "Agricultural Science",
+                "topic": "Crop Production",
+                "tier": "jamb",
+                "exams": [
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "agric.crop-propagation"
+                ],
+                "prerequisiteNames": [
+                  "Crop propagation: seeds & vegetative methods"
+                ],
+                "examWeight": 2,
+                "order": 585
+              },
+              {
+                "id": "agric.root-tuber-crops",
+                "name": "Root & tuber crops (cassava, yam, cocoyam)",
+                "subject": "Agricultural Science",
+                "topic": "Crop Production",
+                "tier": "jamb",
+                "exams": [
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "agric.cereals-legumes"
+                ],
+                "prerequisiteNames": [
+                  "Cereals & legumes production (maize, rice, cowpea)"
+                ],
+                "examWeight": 2,
+                "order": 586
+              },
+              {
+                "id": "agric.cash-tree-crops",
+                "name": "Cash & tree crops (cocoa, oil palm, rubber, cotton)",
+                "subject": "Agricultural Science",
+                "topic": "Crop Production",
+                "tier": "jamb",
+                "exams": [
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "agric.root-tuber-crops"
+                ],
+                "prerequisiteNames": [
+                  "Root & tuber crops (cassava, yam, cocoyam)"
+                ],
+                "examWeight": 2,
+                "order": 587
+              },
+              {
+                "id": "agric.vegetables-fruits",
+                "name": "Vegetable & fruit production",
+                "subject": "Agricultural Science",
+                "topic": "Crop Production",
+                "tier": "jamb",
+                "exams": [
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "agric.cash-tree-crops"
+                ],
+                "prerequisiteNames": [
+                  "Cash & tree crops (cocoa, oil palm, rubber, cotton)"
+                ],
+                "examWeight": 2,
+                "order": 588
+              },
+              {
+                "id": "agric.weeds-control",
+                "name": "Weeds: types, effects & control",
+                "subject": "Agricultural Science",
+                "topic": "Crop Production",
+                "tier": "jamb",
+                "exams": [
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "agric.vegetables-fruits"
+                ],
+                "prerequisiteNames": [
+                  "Vegetable & fruit production"
+                ],
+                "examWeight": 2,
+                "order": 589
+              },
+              {
+                "id": "agric.crop-improvement",
+                "name": "Crop improvement & biotechnology basics",
+                "subject": "Agricultural Science",
+                "topic": "Crop Production",
+                "tier": "jamb",
+                "exams": [
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "agric.weeds-control"
+                ],
+                "prerequisiteNames": [
+                  "Weeds: types, effects & control"
+                ],
+                "examWeight": 2,
+                "order": 590
+              }
+            ]
+          },
+          {
+            "name": "Crop Pests, Diseases & Storage",
+            "tier": "jamb",
+            "exams": [
+              "WAEC"
+            ],
+            "format": "objective",
+            "concepts": [
+              {
+                "id": "agric.crop-pests",
+                "name": "Crop pests: types, damage & control",
+                "subject": "Agricultural Science",
+                "topic": "Crop Pests, Diseases & Storage",
+                "tier": "jamb",
+                "exams": [
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "agric.crop-improvement"
+                ],
+                "prerequisiteNames": [
+                  "Crop improvement & biotechnology basics"
+                ],
+                "examWeight": 2,
+                "order": 591
+              },
+              {
+                "id": "agric.crop-diseases",
+                "name": "Crop diseases: causes, symptoms & control",
+                "subject": "Agricultural Science",
+                "topic": "Crop Pests, Diseases & Storage",
+                "tier": "jamb",
+                "exams": [
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "agric.crop-pests"
+                ],
+                "prerequisiteNames": [
+                  "Crop pests: types, damage & control"
+                ],
+                "examWeight": 2,
+                "order": 592
+              },
+              {
+                "id": "agric.pesticides-safety",
+                "name": "Pesticides & safe chemical use",
+                "subject": "Agricultural Science",
+                "topic": "Crop Pests, Diseases & Storage",
+                "tier": "jamb",
+                "exams": [
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "agric.crop-diseases"
+                ],
+                "prerequisiteNames": [
+                  "Crop diseases: causes, symptoms & control"
+                ],
+                "examWeight": 2,
+                "order": 593
+              },
+              {
+                "id": "agric.storage-pests-preservation",
+                "name": "Storage pests & produce preservation",
+                "subject": "Agricultural Science",
+                "topic": "Crop Pests, Diseases & Storage",
+                "tier": "jamb",
+                "exams": [
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "agric.pesticides-safety"
+                ],
+                "prerequisiteNames": [
+                  "Pesticides & safe chemical use"
+                ],
+                "examWeight": 2,
+                "order": 594
+              }
+            ]
+          },
+          {
+            "name": "Livestock Production",
+            "tier": "jamb",
+            "exams": [
+              "WAEC"
+            ],
+            "format": "objective",
+            "concepts": [
+              {
+                "id": "agric.livestock-types",
+                "name": "Types & importance of farm animals",
+                "subject": "Agricultural Science",
+                "topic": "Livestock Production",
+                "tier": "jamb",
+                "exams": [
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "agric.storage-pests-preservation"
+                ],
+                "prerequisiteNames": [
+                  "Storage pests & produce preservation"
+                ],
+                "examWeight": 2,
+                "order": 595
+              },
+              {
+                "id": "agric.animal-nutrition-feeds",
+                "name": "Animal nutrition & feed formulation",
+                "subject": "Agricultural Science",
+                "topic": "Livestock Production",
+                "tier": "jamb",
+                "exams": [
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "agric.livestock-types"
+                ],
+                "prerequisiteNames": [
+                  "Types & importance of farm animals"
+                ],
+                "examWeight": 2,
+                "order": 596
+              },
+              {
+                "id": "agric.poultry-production",
+                "name": "Poultry production & management",
+                "subject": "Agricultural Science",
+                "topic": "Livestock Production",
+                "tier": "jamb",
+                "exams": [
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "agric.animal-nutrition-feeds"
+                ],
+                "prerequisiteNames": [
+                  "Animal nutrition & feed formulation"
+                ],
+                "examWeight": 2,
+                "order": 597
+              },
+              {
+                "id": "agric.ruminant-production",
+                "name": "Cattle, sheep & goat production",
+                "subject": "Agricultural Science",
+                "topic": "Livestock Production",
+                "tier": "jamb",
+                "exams": [
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "agric.poultry-production"
+                ],
+                "prerequisiteNames": [
+                  "Poultry production & management"
+                ],
+                "examWeight": 2,
+                "order": 598
+              },
+              {
+                "id": "agric.pig-rabbit-production",
+                "name": "Pig & rabbit production",
+                "subject": "Agricultural Science",
+                "topic": "Livestock Production",
+                "tier": "jamb",
+                "exams": [
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "agric.ruminant-production"
+                ],
+                "prerequisiteNames": [
+                  "Cattle, sheep & goat production"
+                ],
+                "examWeight": 2,
+                "order": 599
+              },
+              {
+                "id": "agric.animal-health",
+                "name": "Animal health: diseases, parasites & vaccination",
+                "subject": "Agricultural Science",
+                "topic": "Livestock Production",
+                "tier": "jamb",
+                "exams": [
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "agric.pig-rabbit-production"
+                ],
+                "prerequisiteNames": [
+                  "Pig & rabbit production"
+                ],
+                "examWeight": 2,
+                "order": 600
+              },
+              {
+                "id": "agric.animal-breeding",
+                "name": "Animal breeding & reproduction basics",
+                "subject": "Agricultural Science",
+                "topic": "Livestock Production",
+                "tier": "jamb",
+                "exams": [
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "agric.animal-health"
+                ],
+                "prerequisiteNames": [
+                  "Animal health: diseases, parasites & vaccination"
+                ],
+                "examWeight": 2,
+                "order": 601
+              },
+              {
+                "id": "agric.fish-farming",
+                "name": "Fish farming & aquaculture basics",
+                "subject": "Agricultural Science",
+                "topic": "Livestock Production",
+                "tier": "jamb",
+                "exams": [
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "agric.animal-breeding"
+                ],
+                "prerequisiteNames": [
+                  "Animal breeding & reproduction basics"
+                ],
+                "examWeight": 2,
+                "order": 602
+              }
+            ]
+          },
+          {
+            "name": "Farm Management, Economics & Extension",
+            "tier": "jamb",
+            "exams": [
+              "WAEC"
+            ],
+            "format": "objective",
+            "concepts": [
+              {
+                "id": "agric.farm-records-accounts",
+                "name": "Farm records & accounts",
+                "subject": "Agricultural Science",
+                "topic": "Farm Management, Economics & Extension",
+                "tier": "jamb",
+                "exams": [
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "agric.fish-farming"
+                ],
+                "prerequisiteNames": [
+                  "Fish farming & aquaculture basics"
+                ],
+                "examWeight": 2,
+                "order": 603
+              },
+              {
+                "id": "agric.farm-management-planning",
+                "name": "Farm management, planning & decision-making",
+                "subject": "Agricultural Science",
+                "topic": "Farm Management, Economics & Extension",
+                "tier": "jamb",
+                "exams": [
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "agric.farm-records-accounts"
+                ],
+                "prerequisiteNames": [
+                  "Farm records & accounts"
+                ],
+                "examWeight": 2,
+                "order": 604
+              },
+              {
+                "id": "agric.agricultural-economics-marketing",
+                "name": "Agricultural economics: demand, supply & marketing",
+                "subject": "Agricultural Science",
+                "topic": "Farm Management, Economics & Extension",
+                "tier": "jamb",
+                "exams": [
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "agric.farm-management-planning"
+                ],
+                "prerequisiteNames": [
+                  "Farm management, planning & decision-making"
+                ],
+                "examWeight": 2,
+                "order": 605
+              },
+              {
+                "id": "agric.credit-cooperatives",
+                "name": "Agricultural credit, cooperatives & insurance",
+                "subject": "Agricultural Science",
+                "topic": "Farm Management, Economics & Extension",
+                "tier": "jamb",
+                "exams": [
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "agric.agricultural-economics-marketing"
+                ],
+                "prerequisiteNames": [
+                  "Agricultural economics: demand, supply & marketing"
+                ],
+                "examWeight": 2,
+                "order": 606
+              },
+              {
+                "id": "agric.farm-mechanisation",
+                "name": "Farm mechanisation & implements",
+                "subject": "Agricultural Science",
+                "topic": "Farm Management, Economics & Extension",
+                "tier": "jamb",
+                "exams": [
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "agric.credit-cooperatives"
+                ],
+                "prerequisiteNames": [
+                  "Agricultural credit, cooperatives & insurance"
+                ],
+                "examWeight": 2,
+                "order": 607
+              },
+              {
+                "id": "agric.extension-rural-development",
+                "name": "Agricultural extension & rural development",
+                "subject": "Agricultural Science",
+                "topic": "Farm Management, Economics & Extension",
+                "tier": "jamb",
+                "exams": [
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "agric.farm-mechanisation"
+                ],
+                "prerequisiteNames": [
+                  "Farm mechanisation & implements"
+                ],
+                "examWeight": 2,
+                "order": 608
+              },
+              {
+                "id": "agric.government-agricultural-policy",
+                "name": "Government role in agriculture & agricultural policies",
+                "subject": "Agricultural Science",
+                "topic": "Farm Management, Economics & Extension",
+                "tier": "jamb",
+                "exams": [
+                  "WAEC"
+                ],
+                "format": "objective",
+                "prerequisites": [
+                  "agric.extension-rural-development"
+                ],
+                "prerequisiteNames": [
+                  "Agricultural extension & rural development"
+                ],
+                "examWeight": 2,
+                "order": 609
+              }
+            ]
+          },
+          {
+            "name": "WAEC Agricultural Science Practical Prep",
+            "tier": "jamb",
+            "exams": [
+              "WAEC"
+            ],
+            "format": "practical",
+            "concepts": [
+              {
+                "id": "agric.waec-practical-specimens",
+                "name": "Practical: identification of crops, tools & specimens",
+                "subject": "Agricultural Science",
+                "topic": "WAEC Agricultural Science Practical Prep",
+                "tier": "jamb",
+                "exams": [
+                  "WAEC"
+                ],
+                "format": "practical",
+                "prerequisites": [
+                  "agric.government-agricultural-policy"
+                ],
+                "prerequisiteNames": [
+                  "Government role in agriculture & agricultural policies"
+                ],
+                "examWeight": 2,
+                "order": 610
+              },
+              {
+                "id": "agric.waec-practical-soil",
+                "name": "Practical: soil tests & experiments",
+                "subject": "Agricultural Science",
+                "topic": "WAEC Agricultural Science Practical Prep",
+                "tier": "jamb",
+                "exams": [
+                  "WAEC"
+                ],
+                "format": "practical",
+                "prerequisites": [
+                  "agric.waec-practical-specimens"
+                ],
+                "prerequisiteNames": [
+                  "Practical: identification of crops, tools & specimens"
+                ],
+                "examWeight": 2,
+                "order": 611
+              },
+              {
+                "id": "agric.waec-practical-livestock",
+                "name": "Practical: livestock, feed & farm records exercises",
+                "subject": "Agricultural Science",
+                "topic": "WAEC Agricultural Science Practical Prep",
+                "tier": "jamb",
+                "exams": [
+                  "WAEC"
+                ],
+                "format": "practical",
+                "prerequisites": [
+                  "agric.waec-practical-soil"
+                ],
+                "prerequisiteNames": [
+                  "Practical: soil tests & experiments"
+                ],
+                "examWeight": 2,
+                "order": 612
+              }
+            ]
+          }
+        ]
       }
     }
   },
@@ -19777,10 +24578,10 @@ export const CURRICULUM_DATA = {
     "JAMB": {
       "exam": "JAMB",
       "version": "waec-v1-2026-12-14",
-      "total": 431,
-      "foundation": 54,
-      "jamb": 377,
-      "examTier": 377,
+      "total": 515,
+      "foundation": 66,
+      "jamb": 449,
+      "examTier": 449,
       "focusTotal": 302,
       "subjects": {
         "Use of English": {
@@ -19832,11 +24633,19 @@ export const CURRICULUM_DATA = {
           "focus": false
         },
         "Government": {
-          "total": 6,
-          "foundation": 0,
-          "jamb": 6,
-          "examTier": 6,
-          "topics": 2,
+          "total": 50,
+          "foundation": 6,
+          "jamb": 44,
+          "examTier": 44,
+          "topics": 8,
+          "focus": false
+        },
+        "Geography": {
+          "total": 40,
+          "foundation": 6,
+          "jamb": 34,
+          "examTier": 34,
+          "topics": 6,
           "focus": false
         },
         "Literature in English": {
@@ -19852,10 +24661,10 @@ export const CURRICULUM_DATA = {
     "WAEC": {
       "exam": "WAEC",
       "version": "waec-v1-2026-12-14",
-      "total": 474,
-      "foundation": 54,
-      "jamb": 420,
-      "examTier": 420,
+      "total": 613,
+      "foundation": 72,
+      "jamb": 541,
+      "examTier": 541,
       "focusTotal": 338,
       "subjects": {
         "Use of English": {
@@ -19904,6 +24713,30 @@ export const CURRICULUM_DATA = {
           "jamb": 51,
           "examTier": 51,
           "topics": 10,
+          "focus": false
+        },
+        "Government": {
+          "total": 53,
+          "foundation": 6,
+          "jamb": 47,
+          "examTier": 47,
+          "topics": 9,
+          "focus": false
+        },
+        "Geography": {
+          "total": 43,
+          "foundation": 6,
+          "jamb": 37,
+          "examTier": 37,
+          "topics": 7,
+          "focus": false
+        },
+        "Agricultural Science": {
+          "total": 43,
+          "foundation": 6,
+          "jamb": 37,
+          "examTier": 37,
+          "topics": 7,
           "focus": false
         }
       }

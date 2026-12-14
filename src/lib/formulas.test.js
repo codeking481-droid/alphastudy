@@ -6,7 +6,7 @@ import {
 } from './formulas.js';
 
 test('every supported subject has at least 25 curated entries', () => {
-  assert.deepEqual(FORMULA_SUBJECTS, ['Mathematics', 'Chemistry', 'Physics', 'Use of English', 'Biology', 'Economics']);
+  assert.deepEqual(FORMULA_SUBJECTS, ['Mathematics', 'Chemistry', 'Physics', 'Use of English', 'Biology', 'Economics', 'Government', 'Geography', 'Agricultural Science']);
   for (const subject of FORMULA_SUBJECTS) {
     assert.ok(FORMULA_SHEETS[subject].length >= 25,
       `${subject} has ${FORMULA_SHEETS[subject].length}, need >= 25`);
@@ -42,7 +42,10 @@ test('formulasForSubject filters and tolerates short names', () => {
   assert.equal(formulasForSubject().length, ALL_FORMULAS.length);
   assert.ok(formulasForSubject('Biology').length >= 30);
   assert.ok(formulasForSubject('Economics').length >= 30);
-  assert.deepEqual(formulasForSubject('Government'), []);
+  assert.ok(formulasForSubject('Government').length >= 24);
+  assert.ok(formulasForSubject('Geography').length >= 24);
+  assert.ok(formulasForSubject('Agricultural Science').length >= 24);
+  assert.deepEqual(formulasForSubject('French'), []);
 });
 
 test('sheetSections groups by topic without losing entries', () => {

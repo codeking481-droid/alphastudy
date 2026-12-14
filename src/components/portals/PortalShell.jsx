@@ -2,30 +2,24 @@ import React from "react";
 import { X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
-const accents = {
-  indigo: "from-indigo-600 to-teal-600",
-  emerald: "from-emerald-600 to-teal-600",
-  rose: "from-indigo-700 to-indigo-600",
-  amber: "from-teal-700 to-teal-600",
-};
-
-export default function PortalShell({ title, subtitle, icon: Icon, accent = "indigo", onExit, children, footer = null }) {
+// Dark premium green shell for every portal (lesson/practice/mock/...).
+export default function PortalShell({ title, subtitle, icon: Icon, onExit, children, footer = null, accent = null }) {
   return (
-    <div className="h-full flex flex-col bg-background">
-      <div className={`bg-gradient-to-r ${accents[accent]} text-white px-4 py-3 flex items-center gap-3 shadow-soft`}>
-        <div className="w-9 h-9 rounded-xl bg-white/20 flex items-center justify-center flex-shrink-0">
-          {Icon && <Icon className="w-5 h-5" />}
+    <div className="flex h-full flex-col bg-[#0B1210] text-white">
+      <div className="flex items-center gap-3 border-b border-white/5 bg-[#101915] px-4 py-3">
+        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-game-gradient text-white" aria-hidden="true">
+          {Icon && <Icon className="h-5 w-5" />}
         </div>
-        <div className="flex-1 min-w-0">
-          <div className="font-bold leading-tight truncate">{title}</div>
-          {subtitle && <div className="text-xs text-white/80 truncate">{subtitle}</div>}
+        <div className="min-w-0 flex-1">
+          <div className="truncate font-extrabold leading-tight text-white">{title}</div>
+          {subtitle && <div className="truncate text-xs text-gray-400">{subtitle}</div>}
         </div>
-        <Button variant="ghost" size="icon" className="text-white hover:bg-white/20 rounded-full" aria-label="Exit — back to Home" onClick={onExit} title="Return to Alpha">
-          <X className="w-5 h-5" />
+        <Button variant="ghost" size="icon" className="rounded-full text-white hover:bg-white/10" aria-label="Exit — back to my path" onClick={onExit} title="Return to Alpha Study">
+          <X className="h-5 w-5" />
         </Button>
       </div>
       <div className="flex-1 overflow-auto">{children}</div>
-      {footer && <div className="border-t p-3 bg-background">{footer}</div>}
+      {footer && <div className="border-t border-white/5 bg-[#0B1210] p-3">{footer}</div>}
     </div>
   );
 }
