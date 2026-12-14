@@ -1,6 +1,74 @@
 import { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
+import { authMiddleware } from './auth.js';
 
 const GROQ_API_URL = 'https://api.groq.com/openai/v1/chat/completions';
+
+// ============================================================================
+// Per-user rate limiting for the LLM proxy.
+// This endpoint spends real Groq quota, so it requires auth (see below) and
+// is rate-limited per authenticated user (falling back to per-IP if a request
+// somehow reaches the limiter without a user). Simple in-memory fixed-window
+// limiter — adequate for a single-instance deployment; limits are
+// env-configurable:
+//   LLM_RATE_LIMIT_MAX        requests per window (default 30)
+//   LLM_RATE_LIMIT_WINDOW_MS  window length in ms  (default 60000)
+// Env is read per-request so limits can be tuned (and lowered in tests)
+// without a restart of module state.
+// ============================================================================
+
+interface RateWindow {
+  count: number;
+  resetAt: number;
+}
+
+const rateWindows = new Map<string, RateWindow>();
+
+export function llmRateLimitConfig(): { max: number; windowMs: number } {
+  const max = parseInt(process.env.LLM_RATE_LIMIT_MAX || '', 10);
+  const windowMs = parseInt(process.env.LLM_RATE_LIMIT_WINDOW_MS || '', 10);
+  return {
+    max: Number.isFinite(max) && max > 0 ? max : 30,
+    windowMs: Number.isFinite(windowMs) && windowMs > 0 ? windowMs : 60_000,
+  };
+}
+
+/** Test helper: clear all rate-limit windows. */
+export function resetLlmRateLimiter(): void {
+  rateWindows.clear();
+}
+
+export async function llmRateLimitMiddleware(
+  request: FastifyRequest,
+  reply: FastifyReply,
+) {
+  const { max, windowMs } = llmRateLimitConfig();
+  const userId = (request as any).user?.userId;
+  const key = userId ? `user:${userId}` : `ip:${request.ip || 'unknown'}`;
+  const now = Date.now();
+
+  let window = rateWindows.get(key);
+  if (!window || window.resetAt <= now) {
+    window = { count: 0, resetAt: now + windowMs };
+    rateWindows.set(key, window);
+  }
+  window.count++;
+
+  // Opportunistic cleanup so the map cannot grow unboundedly.
+  if (rateWindows.size > 10_000) {
+    for (const [k, w] of rateWindows) {
+      if (w.resetAt <= now) rateWindows.delete(k);
+    }
+  }
+
+  if (window.count > max) {
+    const retryAfterSeconds = Math.max(1, Math.ceil((window.resetAt - now) / 1000));
+    reply.header('Retry-After', String(retryAfterSeconds));
+    return reply.status(429).send({
+      success: false,
+      error: `Too many AI requests. Please wait ${retryAfterSeconds}s and try again.`,
+    });
+  }
+}
 const PRIMARY_MODEL = process.env.GROQ_MODEL || 'openai/gpt-oss-120b';
 const FALLBACK_MODELS = ['llama-3.3-70b-versatile', 'llama-3.1-8b-instant'];
 
@@ -15,15 +83,20 @@ async function callGroq(model: string, body: any, apiKey: string) {
 }
 
 export async function llmRoutes(app: FastifyInstance) {
-  app.post('/api/llm/invoke', async (request: FastifyRequest, reply: FastifyReply) => {
+  // Auth + per-user rate limit: previously this proxy was open to anyone,
+  // who could burn the Groq quota and take the product down.
+  app.post(
+    '/api/llm/invoke',
+    { preHandler: [authMiddleware, llmRateLimitMiddleware] },
+    async (request: FastifyRequest, reply: FastifyReply) => {
     const apiKey = process.env.GROQ_API_KEY;
     if (!apiKey) {
       console.error('LLM proxy: GROQ_API_KEY not set');
       return reply.status(500).send({ success: false, error: 'AI not configured. GROQ_API_KEY is missing on the server.' });
     }
 
-    const body = request.body as any;
-    const { prompt, messages, response_json_schema } = body;
+    const body = (request.body as any) || {};
+    const { prompt, messages, response_json_schema, temperature, max_tokens } = body;
 
     // Build messages array — accept either `messages` array or `prompt` string
     let chatMessages: any[] = [];
@@ -50,11 +123,17 @@ export async function llmRoutes(app: FastifyInstance) {
       return reply.status(400).send({ success: false, error: 'prompt or messages array is required' });
     }
 
-    // Build base request (without model)
+    // Build base request (without model). Callers may request a cooler
+    // temperature / larger budget (e.g. question generation); clamp both
+    // so a client cannot run up unbounded cost.
+    const clampNumber = (value: unknown, fallback: number, min: number, max: number) => {
+      const n = Number(value);
+      return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : fallback;
+    };
     const baseBody: any = {
       messages: chatMessages,
-      temperature: 0.7,
-      max_tokens: 4096,
+      temperature: clampNumber(temperature, 0.7, 0, 2),
+      max_tokens: Math.floor(clampNumber(max_tokens, 4096, 1, 8192)),
     };
     if (response_json_schema) baseBody.response_format = { type: 'json_object' };
 
@@ -105,5 +184,6 @@ export async function llmRoutes(app: FastifyInstance) {
       }
     }
     return reply.status(500).send({ success: false, error: `LLM proxy failed: ${lastError}` });
-  });
+    },
+  );
 }

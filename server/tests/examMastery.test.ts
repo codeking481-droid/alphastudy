@@ -15,7 +15,7 @@ describe('Curriculum Module', () => {
     expect(EXAMS.JAMB.maxScore).toBe(400);
     expect(EXAMS.JAMB.subjects.length).toBeGreaterThan(0);
     expect(EXAMS.JAMB.targetBands).toBeDefined();
-    expect(EXAMS.JAMB.targetBands.length).toBe(5);
+    expect(EXAMS.JAMB.targetBands.length).toBe(7); // incl. 390 and exact 398 bands (Phase 0)
   });
 
   it('should define WAEC exam with grade scale', async () => {
@@ -426,13 +426,21 @@ describe('Mastery Module', () => {
 
   it('should detect mastered concept', async () => {
     const { isMastered } = await import('../../src/lib/mastery.js');
-    const record = { attempts: 8, correct: 8, streak: 5, last_score: 95, mastery_score: 90, weak_patterns: [] };
+    // Phase 1 bar: >=95% over >=20 questions across >=2 sessions.
+    // (Old fixture attempts:8/correct:8 masked the sessions-vs-questions unit bug.)
+    const record = { attempts: 40, correct: 39, sessions: 3, streak: 3, last_score: 100, mastery_score: 97, weak_patterns: [] };
     expect(isMastered(record)).toBe(true);
   });
 
   it('should not mark as mastered if weak patterns exist', async () => {
     const { isMastered } = await import('../../src/lib/mastery.js');
-    const record = { attempts: 8, correct: 8, streak: 5, last_score: 95, mastery_score: 90, weak_patterns: ['sign_error'] };
+    const record = { attempts: 40, correct: 39, sessions: 3, streak: 3, last_score: 100, mastery_score: 97, weak_patterns: ['sign_error'] };
+    expect(isMastered(record)).toBe(false);
+  });
+
+  it('should not certify mastery from one small perfect quiz (no instant mastery)', async () => {
+    const { isMastered } = await import('../../src/lib/mastery.js');
+    const record = { attempts: 8, correct: 8, sessions: 1, streak: 1, last_score: 100, mastery_score: 90, weak_patterns: [] };
     expect(isMastered(record)).toBe(false);
   });
 });

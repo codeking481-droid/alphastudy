@@ -5,24 +5,61 @@ import { authMiddleware } from './auth.js';
 // EXAM CURRICULUM DATA — structured for API serving
 // ============================================================================
 
+
+// ============================================================================
+// UTME (JAMB) EXAM GEOMETRY — single source of truth for the server.
+// Real UTME: Use of English 60 questions + 3 other subjects x 40 = 180
+// questions in 120 minutes (~40s/question). Each subject is scored /100,
+// total /400. (Previously every subject was modelled as 40 questions, which
+// under-weighted English and calibrated speed training far too generously.)
+// ============================================================================
+
+export const UTME_GEOMETRY = {
+  englishSubject: 'Use of English',
+  englishQuestions: 60,
+  otherSubjectQuestions: 40,
+  subjectsPerCandidate: 4,
+  totalQuestions: 180,
+  durationMinutes: 120,
+  maxScorePerSubject: 100,
+  maxTotalScore: 400,
+} as const;
+
+/** Questions for a UTME subject: 60 for Use of English, 40 for all others. */
+export function utmeQuestionsForSubject(subject: string): number {
+  const normalized = (subject || '').trim().toLowerCase();
+  return normalized === 'use of english' || normalized === 'english' ||
+    normalized === 'english language'
+    ? UTME_GEOMETRY.englishQuestions
+    : UTME_GEOMETRY.otherSubjectQuestions;
+}
+
+export const JAMB_TARGET_BANDS = [
+  { label: '200+', minScore: 200, description: 'University admission baseline' },
+  { label: '250+', minScore: 250, description: 'Competitive university admission' },
+  { label: '300+', minScore: 300, description: 'Top university programs' },
+  { label: '350+', minScore: 350, description: 'Elite scholarship tier' },
+  { label: '380+', minScore: 380, description: 'Near-perfect readiness' },
+  { label: '390+', minScore: 390, description: 'Elite near-perfection (97.5/subject)' },
+  { label: '398', minScore: 398, description: 'Maximum readiness target (99.5/subject)' },
+];
+
 const EXAMS = {
   JAMB: {
     code: 'JAMB',
     name: 'Joint Admissions and Matriculation Board',
     type: 'university_entrance',
     subjects: ['Use of English', 'Mathematics', 'Physics', 'Chemistry', 'Biology', 'Economics', 'Government', 'Literature in English', 'History', 'Geography', 'Agricultural Science', 'Computer Studies'],
-    maxScore: 400,
+    maxScore: UTME_GEOMETRY.maxTotalScore,
+    maxScorePerSubject: UTME_GEOMETRY.maxScorePerSubject,
     questionFormat: 'MCQ',
-    questionsPerSubject: 40,
-    totalSubjects: 4,
-    durationMinutes: 120,
-    targetBands: [
-      { label: '200+', minScore: 200, description: 'University admission baseline' },
-      { label: '250+', minScore: 250, description: 'Competitive university admission' },
-      { label: '300+', minScore: 300, description: 'Top university programs' },
-      { label: '350+', minScore: 350, description: 'Elite scholarship tier' },
-      { label: '380+', minScore: 380, description: 'Maximum readiness target' },
-    ],
+    // Non-English subjects; Use of English has englishQuestions (60).
+    questionsPerSubject: UTME_GEOMETRY.otherSubjectQuestions,
+    englishQuestions: UTME_GEOMETRY.englishQuestions,
+    totalQuestions: UTME_GEOMETRY.totalQuestions,
+    totalSubjects: UTME_GEOMETRY.subjectsPerCandidate,
+    durationMinutes: UTME_GEOMETRY.durationMinutes,
+    targetBands: JAMB_TARGET_BANDS,
   },
   WAEC: {
     code: 'WAEC',

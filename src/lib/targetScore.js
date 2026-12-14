@@ -12,7 +12,7 @@ import { computeMastery } from './mastery';
 // TARGET DEFINITIONS
 // ============================================================================
 
-const JAMB_TARGETS = {
+export const JAMB_TARGETS = {
   200: {
     label: 'JAMB 200+',
     description: 'University admission baseline',
@@ -63,7 +63,46 @@ const JAMB_TARGETS = {
     simulationFrequency: 'daily',
     minimumMasteryPerConcept: 90,
   },
+  390: {
+    label: 'JAMB 390+',
+    description: 'Near-perfect — roughly 4-5 wrong answers across all 180 UTME questions',
+    requiredScore: 390,
+    perSubjectTarget: 97.5, // 390/4
+    strategy: 'Near-perfection — timed full mocks, zero weak concepts, mistake-proofing under 40s/question pace',
+    difficultyProgression: ['exam', 'challenge'],
+    simulationFrequency: 'daily',
+    minimumMasteryPerConcept: 95,
+  },
+  398: {
+    label: 'JAMB 398',
+    description: 'Exact 398 target — roughly 1-2 wrong answers across all 180 UTME questions',
+    requiredScore: 398,
+    perSubjectTarget: 99.5, // 398/4 — exact, never rounded down to the 380 band
+    strategy: 'Exact-target precision — full-syllabus mastery, repeated 180Q/120min mocks, every mistake repaired and retested',
+    difficultyProgression: ['exam', 'challenge'],
+    simulationFrequency: 'daily',
+    minimumMasteryPerConcept: 98,
+  },
 };
+
+/**
+ * Band for an exact JAMB score. Known bands are returned as-is; any other
+ * score gets a derived band at exactly that score (perSubjectTarget =
+ * score/4) so a target is never silently downgraded (398 -> 380) or
+ * upgraded (180 -> 200).
+ */
+export function jambBandForScore(score) {
+  if (JAMB_TARGETS[score]) return JAMB_TARGETS[score];
+  const bandScores = Object.keys(JAMB_TARGETS).map(Number).sort((a, b) => b - a);
+  const base = JAMB_TARGETS[bandScores.find(b => score >= b)] || JAMB_TARGETS[200];
+  return {
+    ...base,
+    label: `JAMB ${score}`,
+    description: `Exact ${score} target — ${(score / 4).toFixed(1)} per subject`,
+    requiredScore: score,
+    perSubjectTarget: score / 4,
+  };
+}
 
 const WAEC_TARGETS = {
   'A1': {
@@ -126,19 +165,17 @@ const NECO_TARGETS = {
  * e.g., "WAEC A1" → WAEC target with A1 grade
  */
 export function parseTarget(targetString) {
+  if (!targetString || typeof targetString !== 'string') return null;
   const str = targetString.toUpperCase().trim();
 
-  // JAMB targets
+  // JAMB targets — exact score, exact band (398 stays 398, never 380)
   const jambMatch = str.match(/JAMB\s*(\d+)/);
   if (jambMatch) {
-    const score = parseInt(jambMatch[1]);
-    // Find the closest target band
-    const bandScores = Object.keys(JAMB_TARGETS).map(Number).sort((a, b) => b - a);
-    const matchedBand = bandScores.find(b => score >= b) || 200;
+    const score = Math.min(400, parseInt(jambMatch[1], 10));
     return {
       exam: 'JAMB',
       targetScore: score,
-      band: JAMB_TARGETS[matchedBand],
+      band: jambBandForScore(score),
       type: 'score',
     };
   }

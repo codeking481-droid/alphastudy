@@ -5,7 +5,7 @@
 // Uses answers to quickly determine strengths, weaknesses, missing prerequisites.
 // ============================================================================
 
-import { getConceptsForSubject, getPrerequisites, CURRICULUM } from './curriculum';
+import { getConceptsForSubject, getPrerequisites, CURRICULUM, EXAMS } from './curriculum.js';
 
 // ============================================================================
 // DIAGNOSTIC CONFIGURATION
@@ -23,7 +23,11 @@ import { getConceptsForSubject, getPrerequisites, CURRICULUM } from './curriculu
 const DIAGNOSTIC_CONFIG = {
   questionsPerConcept: 3,
   initialConceptsPerSubject: 3,
-  maxQuestionsPerSubject: 12,
+  // Breadth cap: enough concepts to touch EVERY topic (Maths has 5 topics).
+  // The old cap (12 questions / 3 = 4 concepts, taken from the front of the
+  // list) meant Geometry/Statistics/Calculus were never diagnosed (audit §3).
+  maxConceptsPerSubject: 8,
+  maxQuestionsPerSubject: 24,
   totalMaxQuestions: 50,
   difficultyRange: ['beginner', 'intermediate', 'advanced'],
   timePerQuestion: 90, // seconds — generous for diagnostic
@@ -75,48 +79,81 @@ export function buildDiagnosticPlan(exam, subjects, existingRecords = []) {
  * Select which concepts to include in the diagnostic
  * Prioritizes breadth (cover many concepts) over depth
  */
-function selectDiagnosticConcepts(allConcepts, existingRecords, subject) {
+export function selectDiagnosticConcepts(allConcepts, existingRecords, subject) {
   const recordMap = {};
-  existingRecords.forEach(r => { recordMap[r.concept] = r; });
+  (existingRecords || [])
+    .filter(r => !subject || !r.subject || r.subject === subject)
+    .forEach(r => { recordMap[r.concept] = r; });
 
-  // Group concepts by topic
+  // Group concepts by topic, preserving curriculum order.
+  const topics = [];
   const byTopic = {};
-  allConcepts.forEach(c => {
-    if (!byTopic[c.topic]) byTopic[c.topic] = [];
+  for (const c of allConcepts) {
+    if (!byTopic[c.topic]) { byTopic[c.topic] = []; topics.push(c.topic); }
     byTopic[c.topic].push(c);
-  });
-
-  const selected = [];
-
-  // Pick 1-2 concepts from each topic for breadth
-  for (const topic of Object.keys(byTopic)) {
-    const topicConcepts = byTopic[topic];
-
-    // If student has records, prioritize untested concepts
-    const untested = topicConcepts.filter(c => !recordMap[c.name]);
-    const tested = topicConcepts.filter(c => recordMap[c.name]);
-
-    // Take first untested, or weakest tested
-    if (untested.length > 0) {
-      selected.push(untested[0]);
-    }
-    if (tested.length > 0) {
-      const weakest = tested.sort((a, b) =>
-        (recordMap[a.name]?.mastery_score || 0) - (recordMap[b.name]?.mastery_score || 0)
-      )[0];
-      if (!selected.find(s => s.name === weakest.name)) {
-        selected.push(weakest);
-      }
-    }
-
-    // If we have room, add one more from this topic
-    if (selected.length < DIAGNOSTIC_CONFIG.initialConceptsPerSubject * 2) {
-      const remaining = topicConcepts.filter(c => !selected.find(s => s.name === c.name));
-      if (remaining.length > 0) selected.push(remaining[0]);
-    }
+  }
+  // Within a topic: untested concepts first, then weakest tested.
+  for (const topic of topics) {
+    byTopic[topic].sort((a, b) => {
+      const ra = recordMap[a.name]; const rb = recordMap[b.name];
+      if (!ra && rb) return -1;
+      if (ra && !rb) return 1;
+      return (ra?.mastery_score ?? ra?.masteryScore ?? 0) - (rb?.mastery_score ?? rb?.masteryScore ?? 0);
+    });
   }
 
-  return selected.slice(0, DIAGNOSTIC_CONFIG.maxQuestionsPerSubject / DIAGNOSTIC_CONFIG.questionsPerConcept);
+  // Round-robin across topics so every topic is reached before any topic
+  // gets a second concept — all topics are reachable, none starved by order.
+  const selected = [];
+  const cap = Math.min(DIAGNOSTIC_CONFIG.maxConceptsPerSubject, allConcepts.length);
+  for (let round = 0; selected.length < cap; round++) {
+    let added = false;
+    for (const topic of topics) {
+      if (selected.length >= cap) break;
+      const candidate = byTopic[topic][round];
+      if (candidate) { selected.push(candidate); added = true; }
+    }
+    if (!added) break;
+  }
+  return selected;
+}
+
+/**
+ * Questions per subject for an exam, read defensively from curriculum EXAMS
+ * metadata (geometry is owned by the curriculum workstream): metadata may be
+ * a plain number or a per-subject map. Fallbacks: English 60, others 40.
+ */
+export function subjectQuestionCount(exam, subject) {
+  const meta = EXAMS?.[exam];
+  const per = meta?.questionsPerSubject;
+  if (per && typeof per === 'object') {
+    const v = per[subject] ?? per.default;
+    if (Number(v) > 0) return Number(v);
+  } else if (/english/i.test(subject || '') && Number(meta?.englishQuestions) > 0) {
+    return Number(meta.englishQuestions);
+  } else if (Number(per) > 0 && !/english/i.test(subject || '')) {
+    return Number(per);
+  }
+  return /english/i.test(subject || '') ? 60 : 40;
+}
+
+/**
+ * Flatten a diagnostic plan into a sequential portal queue:
+ * [{ exam, subject, concept, topic, question_count }] — one short portal per
+ * concept, run through the existing question pipeline (no AI key needed for
+ * the flow itself).
+ */
+export function buildDiagnosticQueue(plan) {
+  const queue = [];
+  for (const s of plan?.subjects || []) {
+    for (const c of s.concepts || []) {
+      queue.push({
+        exam: plan.exam, subject: s.subject, concept: c.name, topic: c.topic,
+        question_count: DIAGNOSTIC_CONFIG.questionsPerConcept,
+      });
+    }
+  }
+  return queue;
 }
 
 // ============================================================================
@@ -127,7 +164,7 @@ function selectDiagnosticConcepts(allConcepts, existingRecords, subject) {
  * Analyze diagnostic results and build a student learning map
  * Input: array of { concept, subject, result: { score, correct, total, mistakes, timePerQuestion } }
  */
-export function analyzeDiagnosticResults(results) {
+export function analyzeDiagnosticResults(results, exam = 'JAMB') {
   const analysis = {
     strongConcepts: [],
     weakConcepts: [],
@@ -145,12 +182,13 @@ export function analyzeDiagnosticResults(results) {
 
   for (const r of results) {
     const { concept, subject, result } = r;
+    const resultExam = r.exam || exam;
     const score = result.score;
     const avgTime = result.perQuestionTimes?.length
       ? result.perQuestionTimes.reduce((a, b) => a + b, 0) / result.perQuestionTimes.length
       : null;
 
-    allResults.push({ concept, subject, score, avgTime, mistakes: result.mistakes || [] });
+    allResults.push({ concept, subject, exam: resultExam, score, avgTime, mistakes: result.mistakes || [] });
 
     if (!subjectResults[subject]) subjectResults[subject] = [];
     subjectResults[subject].push({ concept, score, avgTime });
@@ -165,16 +203,30 @@ export function analyzeDiagnosticResults(results) {
     }
   }
 
-  // Check prerequisites for weak concepts
+  // Check prerequisites for weak concepts. Signature is
+  // getPrerequisites(exam, subject, conceptName) — the old call passed
+  // (subject, subject, concept), so this always returned [] (audit §3).
+  // A prerequisite counts as missing when it was tested weak OR never tested:
+  // untested is unknown, not known.
+  const testedScores = {};
+  for (const r of allResults) testedScores[`${r.subject}::${r.concept}`] = r.score;
   for (const w of analysis.weakConcepts) {
-    const prereqs = getPrerequisites(w.subject, w.subject, w.concept);
-    const strongNames = analysis.strongConcepts.map(s => s.concept);
-    const missingPrereqs = prereqs.filter(p => !strongNames.includes(p.name));
-    if (missingPrereqs.length > 0) {
+    const wExam = allResults.find(r => r.concept === w.concept && r.subject === w.subject)?.exam || exam;
+    const prereqs = getPrerequisites(wExam, w.subject, w.concept);
+    const missing = prereqs
+      .map(p => {
+        const ps = testedScores[`${w.subject}::${p.name}`];
+        if (ps != null && ps >= 70) return null;
+        return { name: p.name, topic: p.topic, state: ps == null ? 'untested' : 'weak', score: ps ?? null };
+      })
+      .filter(Boolean);
+    if (missing.length > 0) {
       analysis.missingPrerequisites.push({
         concept: w.concept,
         subject: w.subject,
-        missing: missingPrereqs.map(p => p.name),
+        exam: wExam,
+        missing: missing.map(m => m.name),
+        missingDetail: missing,
       });
     }
   }
@@ -214,23 +266,57 @@ export function analyzeDiagnosticResults(results) {
     };
   }
 
-  // Overall readiness (0-100)
+  // Readiness over TESTED concepts (kept for compatibility) plus the honest
+  // coverage-adjusted figure: untouched syllabus concepts count as 0, so a
+  // student who aced 2 of 23 Maths concepts is not "100% ready".
   if (allResults.length > 0) {
     const avgAll = allResults.reduce((sum, r) => sum + r.score, 0) / allResults.length;
     analysis.overallReadiness = Math.round(avgAll);
+    let totalConcepts = 0;
+    const seenSubjects = new Set();
+    for (const r of allResults) {
+      const key = `${r.exam}::${r.subject}`;
+      if (seenSubjects.has(key)) continue;
+      seenSubjects.add(key);
+      totalConcepts += getConceptsForSubject(r.exam, r.subject).length;
+    }
+    analysis.coverageReadiness = totalConcepts > 0
+      ? Math.round(allResults.reduce((sum, r) => sum + r.score, 0) / totalConcepts)
+      : analysis.overallReadiness;
+    analysis.conceptsTested = allResults.length;
+    analysis.conceptsTotal = totalConcepts;
   }
 
   // Recommended focus
   const sortedSubjects = Object.entries(analysis.subjectBreakdown)
     .sort((a, b) => a[1].avgScore - b[1].avgScore);
 
-  if (sortedSubjects.length > 0) {
+  // Prerequisite repair comes first: there is no point re-teaching a concept
+  // whose foundation is missing (adaptive probe → repair the foundation).
+  if (analysis.missingPrerequisites.length > 0) {
+    const first = analysis.missingPrerequisites[0];
+    analysis.recommendedFocus = {
+      subject: first.subject,
+      exam: first.exam,
+      concept: first.missing[0],
+      repairFor: first.concept,
+      reason: `Missing prerequisite for ${first.concept} — repair the foundation first`,
+      concepts: first.missing,
+    };
+    analysis.nextStep = {
+      type: 'prerequisite_repair', exam: first.exam, subject: first.subject,
+      concept: first.missing[0], repairFor: first.concept,
+    };
+  } else if (sortedSubjects.length > 0) {
     const weakest = sortedSubjects[0];
     analysis.recommendedFocus = {
       subject: weakest[0],
       reason: `Lowest average score (${weakest[1].avgScore}%)`,
       concepts: weakest[1].weakConcepts,
     };
+    if (weakest[1].weakConcepts.length) {
+      analysis.nextStep = { type: 'concept_repair', subject: weakest[0], concept: weakest[1].weakConcepts[0] };
+    }
   }
 
   return analysis;
@@ -241,7 +327,8 @@ export function analyzeDiagnosticResults(results) {
  */
 export function buildDiagnosticSummary(analysis) {
   let s = 'DIAGNOSTIC RESULTS:\n';
-  s += `- Overall readiness: ${analysis.overallReadiness}%\n`;
+  s += `- Overall readiness: ${analysis.overallReadiness}% on tested concepts` +
+    (analysis.coverageReadiness != null ? `, ${analysis.coverageReadiness}% counting untouched syllabus as 0 (${analysis.conceptsTested}/${analysis.conceptsTotal} concepts tested)` : '') + '\n';
   s += `- Speed: ${analysis.speedAssessment}\n`;
   s += `- Strong concepts: ${analysis.strongConcepts.map(c => `${c.concept} (${c.score}%)`).join(', ') || 'none yet'}\n`;
   s += `- Weak concepts: ${analysis.weakConcepts.map(c => `${c.concept} (${c.score}%)`).join(', ') || 'none'}\n`;

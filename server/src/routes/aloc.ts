@@ -1,7 +1,29 @@
 import { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
+import { eq } from 'drizzle-orm';
 import { authMiddleware } from './auth.js';
+import {
+  normalizeAlocQuestions,
+  questionDedupKey,
+} from '../services/aloc.js';
+
+// Re-exported so the normalizer is reachable/unit-testable from the route
+// module as well as from services/aloc.ts.
+export { normalizeAlocQuestion, normalizeAlocQuestions } from '../services/aloc.js';
 
 const ALOC_BASE = 'https://dev.aloc.com.ng/api/v1';
+
+/**
+ * Max questions per ALOC request. UTME needs 40 per subject and 60 for Use
+ * of English, so the old cap of 50 made a full English paper impossible;
+ * 100 leaves headroom for invalid/duplicate rows being dropped on sync.
+ */
+export const ALOC_MAX_LIMIT = 100;
+
+export function clampAlocLimit(raw: unknown, fallback: number): number {
+  const n = typeof raw === 'string' ? parseInt(raw, 10) : Number(raw);
+  if (!Number.isFinite(n) || n < 1) return fallback;
+  return Math.min(Math.floor(n), ALOC_MAX_LIMIT);
+}
 
 interface AlocStatus {
   configured: boolean;
@@ -34,6 +56,30 @@ async function alocRequest(endpoint: string, apiKey: string, params?: Record<str
   return res.json();
 }
 
+interface AlocQueryParams {
+  subject?: string;
+  examType?: string;
+  year?: string;
+  /** Concept/topic search term — forwarded to ALOC and used to tag syncs. */
+  search?: string;
+  limit?: string | number;
+}
+
+function buildAlocParams(
+  input: AlocQueryParams,
+  defaultLimit: number,
+): Record<string, string> {
+  const params: Record<string, string> = {};
+  if (input.subject) params.subject = input.subject;
+  if (input.examType) params.examType = input.examType;
+  if (input.year) params.year = String(input.year);
+  // Concept targeting: previously `search` was read by nobody, so
+  // "Quadratic Equations" practice returned any Mathematics questions.
+  if (input.search) params.search = input.search;
+  params.limit = String(clampAlocLimit(input.limit, defaultLimit));
+  return params;
+}
+
 export async function alocRoutes(app: FastifyInstance) {
   app.get('/api/aloc/health', { preHandler: [authMiddleware] }, async () => {
     return { success: true, data: alocStatus };
@@ -43,15 +89,10 @@ export async function alocRoutes(app: FastifyInstance) {
     const apiKey = process.env.ALOC_API_KEY;
     if (!apiKey) return reply.status(503).send({ success: false, error: 'ALOC_API_KEY not configured' });
 
-    const { subject, examType, year, limit: limitStr } = request.query as { subject?: string; examType?: string; year?: string; limit?: string };
-    const limit = limitStr ? parseInt(limitStr, 10) : 20;
+    const query = request.query as AlocQueryParams;
 
     try {
-      const params: Record<string, string> = {};
-      if (subject) params.subject = subject;
-      if (examType) params.examType = examType;
-      if (year) params.year = year;
-      params.limit = String(Math.min(limit, 50));
+      const params = buildAlocParams(query, 20);
       const key = cacheKey(params);
       const cached = alocCache.get(key);
       if (cached && cached.expires > Date.now()) {
@@ -75,42 +116,73 @@ export async function alocRoutes(app: FastifyInstance) {
     const apiKey = process.env.ALOC_API_KEY;
     if (!apiKey) return reply.status(503).send({ success: false, error: 'ALOC_API_KEY not configured' });
 
-    const { subject, examType, year } = request.body as { subject?: string; examType?: string; year?: string };
+    const body = (request.body as AlocQueryParams) || {};
+    const { subject, examType, year, search } = body;
 
     try {
-      const params: Record<string, string> = {};
-      if (subject) params.subject = subject;
-      if (examType) params.examType = examType;
-      if (year) params.year = year;
-      params.limit = '50';
+      // Respect the requested limit (exams need 40-60) up to the sane cap.
+      const params = buildAlocParams(body, 50);
       const data = await alocRequest('/questions', apiKey, params) as any;
       const alocQuestions = data.data || data.questions || data || [];
-      if (!Array.isArray(alocQuestions)) return reply.send({ success: true, data: { imported: 0 } });
+      if (!Array.isArray(alocQuestions)) {
+        return reply.send({
+          success: true,
+          data: { imported: 0, total: 0, skippedInvalid: 0, skippedDuplicates: 0 },
+        });
+      }
 
       const { getDb } = await import('../db/index.js');
       const { questions: questionsTable } = await import('../db/schema/index.js');
       const db = getDb();
+
+      // Dedup against rows already stored (by normalized text + subject).
+      // Scoped to the requested subject when known to keep the scan small.
+      let existingQuery = db
+        .select({
+          questionText: questionsTable.questionText,
+          subject: questionsTable.subject,
+        })
+        .from(questionsTable);
+      if (subject) {
+        existingQuery = existingQuery.where(eq(questionsTable.subject, subject));
+      }
+      const existingRows = await existingQuery;
+      const existingKeys = new Set<string>(
+        existingRows.map((row: any) =>
+          questionDedupKey(row.questionText || '', row.subject || ''),
+        ),
+      );
+
+      // Validate + normalize: unparseable rows (including any whose answer
+      // key cannot be determined) are skipped, never inserted with a
+      // guessed answer. Synced concept = search term when provided.
+      const { questions, skippedInvalid, skippedDuplicates } =
+        normalizeAlocQuestions(
+          alocQuestions,
+          { subject, examType, year, search },
+          existingKeys,
+        );
+
       let imported = 0;
-      for (const q of alocQuestions) {
+      for (const q of questions) {
         try {
-          const options = q.options || q.choices || [q.option_a, q.option_b, q.option_c, q.option_d].filter(Boolean);
-          await db.insert(questionsTable).values({
-            concept: q.subject || subject || 'General',
-            exam: q.examType || examType || 'JAMB',
-            subject: q.subject || subject || 'General',
-            questionText: q.question || q.question_text || q.text || '',
-            options: options.map(String),
-            correctIndex: typeof (q.correct_index ?? q.correctIndex) === 'number' ? (q.correct_index ?? q.correctIndex) : 0,
-            explanation: q.explanation || q.solution || '',
-            difficulty: 'intermediate',
-            provenance: 'third_party_sourced',
-            sourceLabel: `ALOC API (${q.examType || examType || 'JAMB'} ${q.year || year || ''})`.trim(),
-          });
+          await db.insert(questionsTable).values(q);
           imported++;
-        } catch {}
+        } catch {
+          // Individual insert failure (e.g. constraint) — skip that row,
+          // keep importing the rest.
+        }
       }
       alocStatus.importedCount += imported;
-      return reply.send({ success: true, data: { imported, total: alocQuestions.length } });
+      return reply.send({
+        success: true,
+        data: {
+          imported,
+          total: alocQuestions.length,
+          skippedInvalid,
+          skippedDuplicates,
+        },
+      });
     } catch (error: any) {
       return reply.status(502).send({ success: false, error: error.message });
     }

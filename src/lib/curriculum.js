@@ -12,16 +12,27 @@ export const EXAMS = {
     type: 'university_entrance',
     subjects: ['Use of English', 'Mathematics', 'Physics', 'Chemistry', 'Biology', 'Economics', 'Government', 'Literature in English', 'History', 'Geography', 'Agricultural Science', 'Computer Studies'],
     maxScore: 400,
+    maxScorePerSubject: 100,
     questionFormat: 'MCQ',
-    questionsPerSubject: 40,
+    // Real UTME geometry: Use of English 60 questions, each other subject 40,
+    // 180 questions total in 120 minutes (~40 seconds per question).
+    englishSubject: 'Use of English',
+    englishQuestions: 60,
+    questionsPerOtherSubject: 40,
+    questionsPerSubject: 40, // non-English subjects; English is 60 (see englishQuestions)
+    totalQuestions: 180,
     totalSubjects: 4, // 3 subjects + English
     durationMinutes: 120,
+    durationSeconds: 7200,
+    secondsPerQuestion: 40,
     targetBands: [
       { label: '200+', minScore: 200, description: 'University admission baseline' },
       { label: '250+', minScore: 250, description: 'Competitive university admission' },
       { label: '300+', minScore: 300, description: 'Top university programs' },
       { label: '350+', minScore: 350, description: 'Elite scholarship tier' },
       { label: '380+', minScore: 380, description: 'Maximum readiness target' },
+      { label: '390+', minScore: 390, description: 'Near-perfect — ~97.5 per subject' },
+      { label: '398', minScore: 398, description: 'Exact 398 target — ~99.5 per subject, roughly 1-2 wrong answers in 180' },
     ],
   },
   WAEC: {
@@ -325,7 +336,7 @@ export const CURRICULUM = {
         },
       ],
     },
-    Literature: {
+    'Literature in English': {
       topics: [
         {
           name: 'Drama',
@@ -354,6 +365,76 @@ export const CURRICULUM = {
 };
 
 // ============================================================================
+// UTME GEOMETRY — single source of truth for exam shape and pacing
+// ============================================================================
+// Real UTME: Use of English 60 questions + 3 subjects x 40 = 180 questions,
+// 120 minutes, each subject scored /100, total /400. Average pace is
+// 7200s / 180 = 40 seconds per question.
+
+export const UTME_GEOMETRY = {
+  exam: 'JAMB',
+  englishSubject: 'Use of English',
+  englishQuestions: 60,
+  otherSubjectQuestions: 40,
+  totalSubjects: 4,
+  totalQuestions: 180,
+  durationMinutes: 120,
+  durationSeconds: 7200,
+  maxScorePerSubject: 100,
+  maxScore: 400,
+  secondsPerQuestion: 40,
+};
+
+// Subject-name aliases seen across the app / LLM output -> canonical name.
+export const SUBJECT_ALIASES = {
+  English: 'Use of English',
+  'English Language': 'Use of English',
+  Literature: 'Literature in English',
+  Maths: 'Mathematics',
+  Math: 'Mathematics',
+};
+
+/** Canonical subject name (resolves aliases like "Literature" / "English"). */
+export function resolveSubjectName(subject) {
+  if (!subject) return subject;
+  return SUBJECT_ALIASES[subject] || subject;
+}
+
+/** True for the compulsory English paper (any alias of it). */
+export function isEnglishSubject(subject) {
+  return resolveSubjectName(subject) === UTME_GEOMETRY.englishSubject;
+}
+
+/**
+ * Questions in one subject paper. JAMB: English 60, every other subject 40.
+ * Returns null for exams whose paper size is not modelled here (WAEC/NECO
+ * mix objective + theory), so callers keep their own configured count.
+ */
+export function questionsForSubject(subject, exam = 'JAMB') {
+  if (exam !== 'JAMB') return null;
+  return isEnglishSubject(subject)
+    ? UTME_GEOMETRY.englishQuestions
+    : UTME_GEOMETRY.otherSubjectQuestions;
+}
+
+/** Total questions in the full exam sitting (JAMB: 180). Null if unmodelled. */
+export function totalQuestions(exam = 'JAMB') {
+  return exam === 'JAMB' ? UTME_GEOMETRY.totalQuestions : null;
+}
+
+/** Average seconds available per question at real exam pace (JAMB: 40). */
+export function secondsPerQuestion(exam = 'JAMB') {
+  return exam === 'JAMB' ? UTME_GEOMETRY.secondsPerQuestion : null;
+}
+
+/** Seconds to allow for `count` questions at real exam pace. */
+export function durationSecondsForQuestions(count, exam = 'JAMB') {
+  const pace = secondsPerQuestion(exam);
+  if (!pace || !count) return null;
+  return Math.round(count * pace);
+}
+
+// ============================================================================
 // HELPER FUNCTIONS
 // ============================================================================
 
@@ -361,6 +442,7 @@ export const CURRICULUM = {
  * Get all concepts for a subject in a given exam
  */
 export function getConceptsForSubject(exam, subject) {
+  subject = resolveSubjectName(subject);
   const examCurriculum = CURRICULUM[exam];
   if (!examCurriculum || !examCurriculum[subject]) return [];
   const concepts = [];
@@ -403,6 +485,7 @@ export function getPrerequisites(exam, subject, conceptName) {
  * Get the topic containing a concept
  */
 export function getTopicForConcept(exam, subject, conceptName) {
+  subject = resolveSubjectName(subject);
   const examCurriculum = CURRICULUM[exam];
   if (!examCurriculum || !examCurriculum[subject]) return null;
   for (const topic of examCurriculum[subject].topics) {
@@ -415,10 +498,11 @@ export function getTopicForConcept(exam, subject, conceptName) {
  * Get syllabus coverage for a subject based on learning records
  */
 export function getSyllabusCoverage(exam, subject, records) {
+  subject = resolveSubjectName(subject);
   const allConcepts = getConceptsForSubject(exam, subject);
   if (!allConcepts.length) return { total: 0, covered: 0, mastered: 0, percent: 0 };
 
-  const relevantRecords = records.filter(r => r.concept && r.exam === exam && r.subject === subject);
+  const relevantRecords = records.filter(r => r.concept && r.exam === exam && resolveSubjectName(r.subject) === subject);
   const conceptStatus = {};
   for (const r of relevantRecords) {
     conceptStatus[r.concept] = r.status;
@@ -447,7 +531,7 @@ export function getSyllabusCoverage(exam, subject, records) {
  */
 export function getSubjectPriority(exam, subject) {
   if (exam === 'JAMB') {
-    if (subject === 'Use of English') return 'required';
+    if (isEnglishSubject(subject)) return 'required';
     return 'chosen';
   }
   // WAEC/NECO: all subjects are important

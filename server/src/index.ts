@@ -58,8 +58,13 @@ async function buildServer() {
   await app.register(alocRoutes);
   await app.register(curriculumRoutes);
 
-  // Entity routes (all user-scoped)
-  const entityRoutes: Array<{ path: string; name: string; service: EntityService; userScoped: boolean }> = [
+  // Entity routes. Private user-owned records are user-scoped (another
+  // user's record 404s on get/update/delete — IDOR protection). Question and
+  // Concept are shared/global content (synced past questions, curriculum
+  // nodes) with no owner, so they are readable by any authenticated user.
+  // User is self-owned: ownerField 'id' means a user can only ever see or
+  // modify their own account record through the entity API.
+  const entityRoutes: Array<{ path: string; name: string; service: EntityService; userScoped: boolean; ownerField?: string }> = [
     { path: '/api/entities/conversation-messages', name: 'ConversationMessage', service: new EntityService(conversationMessages), userScoped: true },
     { path: '/api/entities/learning-records', name: 'LearningRecord', service: new EntityService(learningRecords), userScoped: true },
     { path: '/api/entities/mistakes', name: 'Mistake', service: new EntityService(mistakes), userScoped: true },
@@ -68,14 +73,14 @@ async function buildServer() {
     { path: '/api/entities/questions', name: 'Question', service: new EntityService(questions), userScoped: false },
     { path: '/api/entities/portal-sessions', name: 'PortalSession', service: new EntityService(portalSessions), userScoped: true },
     { path: '/api/entities/concepts', name: 'Concept', service: new EntityService(concepts), userScoped: false },
-    { path: '/api/entities/users', name: 'User', service: new EntityService(users), userScoped: false },
+    { path: '/api/entities/users', name: 'User', service: new EntityService(users), userScoped: true, ownerField: 'id' },
     { path: '/api/entities/reasoning-transcripts', name: 'ReasoningTranscript', service: new EntityService(reasoningTranscripts), userScoped: true },
   ];
 
   for (const route of entityRoutes) {
     await app.register(async (instance) => {
       await registerEntityRoutes(instance, {
-        basePath: '', entityName: route.name, service: route.service, userScoped: route.userScoped,
+        basePath: '', entityName: route.name, service: route.service, userScoped: route.userScoped, ownerField: route.ownerField,
       });
     }, { prefix: route.path });
   }

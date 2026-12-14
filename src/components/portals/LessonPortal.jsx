@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
-  BookOpen, Lightbulb, AlertTriangle, Brain, Target, CheckCircle2, XCircle, ArrowRight, Scale,
+  BookOpen, Lightbulb, AlertTriangle, Brain, Target, CheckCircle2, XCircle, ArrowRight, Scale, Zap,
 } from "lucide-react";
 import PortalShell from "./PortalShell";
 import { teachLesson } from "@/lib/alphaEngine";
@@ -12,6 +12,7 @@ const KIND = {
   explanation: { icon: BookOpen, color: "indigo", label: "The real explanation" },
   example: { icon: Target, color: "emerald", label: "Worked example" },
   trap: { icon: AlertTriangle, color: "rose", label: "Common trap" },
+  shortcut: { icon: Zap, color: "emerald", label: "Fast method — under 40 seconds" },
   compare: { icon: Scale, color: "violet", label: "Compare" },
   memory: { icon: Brain, color: "violet", label: "Memory hook" },
   exam: { icon: Target, color: "indigo", label: "Exam connection" },
@@ -40,7 +41,8 @@ function TeachCard({ kind, heading, body }) {
   );
 }
 
-export default function LessonPortal({ config, onComplete, onExit }) {
+/** @param {{config?: any, onComplete?: any, onExit?: any}} props */
+export default function LessonPortal({ config = {}, onComplete, onExit }) {
   const [lesson, setLesson] = useState(null);
   const [err, setErr] = useState(null);
   const [step, setStep] = useState(0);
@@ -48,12 +50,26 @@ export default function LessonPortal({ config, onComplete, onExit }) {
   const [checkRevealed, setCheckRevealed] = useState(false);
 
   useEffect(() => {
+    let cancelled = false;
     teachLesson(config)
-      .then(setLesson)
-      .catch(() => setErr("Could not load this lesson. Let's head back to Alpha."));
-  }, []);
+      .then((l) => { if (!cancelled) setLesson(l); })
+      .catch(() => { if (!cancelled) setErr("Could not load this lesson. Let's head back to Alpha."); });
+    return () => { cancelled = true; };
+  }, [config.concept, config.subject, config.exam]);
 
-  const finish = () => onComplete({ total: 0, correct: 0, score: 0, mistakes: [], learned: true });
+  const finish = () =>
+    onComplete({
+      total: 0,
+      correct: 0,
+      score: 0,
+      mistakes: [],
+      learned: true,
+      concept: config.concept,
+      check_correct:
+        lesson?.check_question && checkAnswer !== null
+          ? checkAnswer === lesson.check_question.correct_index
+          : null,
+    });
 
   if (err) {
     return (
@@ -73,25 +89,30 @@ export default function LessonPortal({ config, onComplete, onExit }) {
     );
   }
 
-  const cards = [];
-  if (lesson.analogy) cards.push({ kind: "analogy", body: lesson.analogy });
-  if (lesson.explanation) cards.push({ kind: "explanation", body: lesson.explanation });
-  if (lesson.key_points && lesson.key_points.length)
-    cards.push({ kind: "explanation", heading: "Key points", body: lesson.key_points.map((p) => `• ${p}`).join("\n") });
-  if (lesson.example) cards.push({ kind: "example", body: lesson.example });
-  if (lesson.check_question && lesson.check_options)
+  // One source of truth: teachLesson returns { title, sections[], check_question }.
+  const cards = (lesson.sections || [])
+    .filter((sec) => sec && sec.body)
+    .map((sec) => ({ kind: sec.kind || "explanation", heading: sec.heading, body: sec.body }));
+  if (lesson.check_question) {
     cards.push({
       kind: "check",
-      question: lesson.check_question,
-      options: lesson.check_options,
-      correct_index: lesson.check_correct_index,
-      explanation: lesson.check_explanation,
+      question: lesson.check_question.question,
+      options: lesson.check_question.options || [],
+      correct_index: lesson.check_question.correct_index,
+      explanation: lesson.check_question.explanation,
     });
-  if (lesson.compare) cards.push({ kind: "compare", body: lesson.compare });
-  if (lesson.common_mistakes && lesson.common_mistakes.length)
-    cards.push({ kind: "trap", heading: "Watch out for", body: lesson.common_mistakes.map((p) => `• ${p}`).join("\n") });
-  if (lesson.memory_hook) cards.push({ kind: "memory", body: lesson.memory_hook });
-  if (lesson.exam_tip) cards.push({ kind: "exam", body: lesson.exam_tip });
+  }
+
+  if (!cards.length) {
+    return (
+      <PortalShell title="Lesson" subtitle={config.concept} icon={BookOpen} accent="indigo" onExit={onExit}>
+        <div className="p-6 text-center text-muted-foreground">
+          This lesson came back empty. Let's head back to Alpha and try again.
+          <div className="mt-4"><Button onClick={finish}>Back to Alpha</Button></div>
+        </div>
+      </PortalShell>
+    );
+  }
 
   const card = cards[step];
   const isCheck = card && card.kind === "check";

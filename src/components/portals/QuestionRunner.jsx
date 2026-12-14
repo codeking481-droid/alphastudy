@@ -190,24 +190,35 @@ function VoiceReasoning({ onTranscript, disabled }) {
 export default function QuestionRunner({ config, onComplete }) {
   const {
     concept, subject, exam,
-    question_count = 8,
+    question_count: configuredCount,
+    count: countAlias,
     duration_minutes,
+    duration_seconds,
     difficulty,
     assessmentMode = 'practice',
     title,
+    paceLabel = null,
+    paceSecondsPerQuestion = null,
+    isExamPace = false,
+    seenQuestions = [],
     studentHistory = [],
     conceptMasteryLevel = null,
     previousRecords = {},
     examEnvironment = null,
   } = config;
-
-  const timed = !!duration_minutes;
+  const question_count = configuredCount || countAlias || 8;
+  // PortalRouter sets duration_seconds at real pace (~40s/question for
+  // timed exam/quiz sets); duration_minutes remains as a legacy fallback.
+  const totalSeconds = duration_seconds || (duration_minutes ? Math.round(duration_minutes * 60) : 0);
+  const timed = totalSeconds > 0;
+  const strictMode = assessmentMode === 'exam' || assessmentMode === 'mastery_check';
   const [questions, setQuestions] = useState(null);
   const [phase, setPhase] = useState("ready");
   const [idx, setIdx] = useState(0);
   const [answers, setAnswers] = useState({});
   const answersRef = useRef({});
-  const [timeLeft, setTimeLeft] = useState((duration_minutes || 0) * 60);
+  const [timeLeft, setTimeLeft] = useState(totalSeconds);
+  const [questionMeta, setQuestionMeta] = useState(null);
   const [error, setError] = useState(null);
   const [confidence, setConfidence] = useState(null);
   const doneRef = useRef(false);
@@ -236,6 +247,12 @@ export default function QuestionRunner({ config, onComplete }) {
       result.startedAt = startedAt.current ? new Date(startedAt.current).toISOString() : null;
       result.question_ids = questions.map((q) => q.id).filter(Boolean);
       result.confidence = confidence;
+      // Honest set size: a short set is labelled, never passed off as full.
+      result.requested_count = questionMeta?.requested ?? question_count;
+      result.delivered_count = questions.length;
+      result.shortfall = questionMeta ? questionMeta.shortfall : questions.length < question_count;
+      result.pace_seconds_per_question = paceSecondsPerQuestion;
+      result.is_exam_pace = isExamPace;
 
       // Attach reasoning data
       result.reasoningData = reasoningData.current;
@@ -244,13 +261,17 @@ export default function QuestionRunner({ config, onComplete }) {
 
       onComplete(result);
     },
-    [questions, onComplete, idx, confidence, assessmentMode]
+    [questions, onComplete, idx, confidence, assessmentMode, questionMeta, question_count, paceSecondsPerQuestion, isExamPace]
   );
 
   useEffect(() => {
     (async () => {
       try {
-        const qs = await fetchQuestions({ concept, difficulty, count: question_count, exam, subject });
+        const qs = await fetchQuestions({
+          concept, difficulty, count: question_count, exam, subject,
+          exclude: seenQuestions,
+        });
+        setQuestionMeta(/** @type {any} */ (qs).meta || null);
         if (!qs.length) {
           setError(`No questions are available for "${concept}" yet. Ask Alpha to teach it first, or try another topic.`);
           return;
@@ -281,7 +302,7 @@ export default function QuestionRunner({ config, onComplete }) {
   };
 
   const checkReasoningNeeded = (questionIndex) => {
-    if (!questions) return;
+    if (!questions || strictMode) { setReasoningRequired(false); setReasoningPhase(false); return; }
     const q = questions[questionIndex];
     const fastAnswer = perTimes.current[questionIndex] != null && perTimes.current[questionIndex] < 5;
     const changedCount = answerChangeCountsRef.current[questionIndex] || 0;
@@ -396,11 +417,23 @@ export default function QuestionRunner({ config, onComplete }) {
         <div className="text-xl font-semibold mb-5">{concept}</div>
         <div className="flex justify-center gap-3 mb-6">
           <Stat label="Questions" value={questions.length} />
-          {timed ? <Stat label="Time limit" value={`${duration_minutes} min`} /> : <Stat label="Mode" value="Untimed" />}
+          {timed ? <Stat label="Time limit" value={formatDuration(totalSeconds)} /> : <Stat label="Mode" value="Untimed" />}
+          {paceSecondsPerQuestion ? (
+            <Stat label="Pace" value={`~${paceSecondsPerQuestion}s/question`} />
+          ) : null}
         </div>
+        {questionMeta?.shortfall && (
+          <p className="text-sm text-amber-600 mb-4">
+            Only {questionMeta.delivered} of {questionMeta.requested} questions are available for
+            this topic right now — this is a short set, not a full {strictMode ? "paper" : "set"}.
+          </p>
+        )}
+        {paceLabel && <p className="text-xs text-muted-foreground mb-3">{paceLabel}</p>}
         <p className="text-sm text-muted-foreground mb-6">
           {timed
-            ? "The timer starts when you press Start. When time is up the assessment ends automatically — no extensions, no hints."
+            ? strictMode
+              ? "The timer starts when you press Start. When time is up the assessment ends automatically — no extensions, no hints."
+              : "The timer starts when you press Start and ends the set automatically when it runs out."
             : "Take your time. Alpha will still grade every answer honestly."}
         </p>
         {timed && (
@@ -537,6 +570,13 @@ export default function QuestionRunner({ config, onComplete }) {
 // ============================================================================
 // HELPERS
 // ============================================================================
+
+function formatDuration(totalSeconds) {
+  const m = Math.floor(totalSeconds / 60);
+  const sec = totalSeconds % 60;
+  if (!sec) return `${m} min`;
+  return `${m}:${String(sec).padStart(2, "0")} min`;
+}
 
 function getModeLabel(mode) {
   const labels = {

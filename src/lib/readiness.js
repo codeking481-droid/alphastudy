@@ -13,8 +13,8 @@
 // One lucky test does NOT create readiness.
 // ============================================================================
 
-import { computeMastery, isMastered } from './mastery';
-import { getSyllabusCoverage } from './curriculum';
+import { computeMastery, effectiveMastery, deriveStatus, normalizeEvidence } from './mastery.js';
+import { getConceptsForSubject } from './curriculum.js';
 
 // ============================================================================
 // READINESS LEVELS
@@ -94,17 +94,19 @@ export function calculateReadiness(record, recentResults = [], target = null) {
     };
   }
 
-  // Factor 1: Mastery score (0-100)
-  const mastery = computeMastery(record);
+  // Factor 1: Effective mastery (0-100) — decayed when review is overdue, so
+  // stale mastery cannot keep inflating readiness.
+  const mastery = effectiveMastery(record);
 
   // Factor 2: Consistency — how stable are recent scores
   const scores = recentResults.map(r => r.score).filter(s => s != null);
   if (record.last_score != null) scores.push(record.last_score);
   const consistency = calculateConsistency(scores);
 
-  // Factor 3: Volume — enough practice attempts
-  const attempts = record.attempts || 0;
-  const volume = Math.min(1, attempts / 10); // 10+ attempts = full volume credit
+  // Factor 3: Volume — questions attempted (attempts now counts questions).
+  const evidence = normalizeEvidence(record);
+  const attempts = evidence.questions;
+  const volume = Math.min(1, attempts / 10);
 
   // Factor 4: Speed — based on time performance (if available)
   const speed = calculateSpeedScore(recentResults);
@@ -122,7 +124,8 @@ export function calculateReadiness(record, recentResults = [], target = null) {
   );
 
   // Determine readiness level
-  const level = determineLevel(readinessScore, mastery, consistency, attempts, scores, target);
+  const sessions = evidence.explicitSessions || evidence.streak || (attempts ? 1 : 0);
+  const level = determineLevel(readinessScore, mastery, consistency, sessions, scores, target);
 
   // Build explanation
   const explanation = buildExplanation(level, mastery, consistency, attempts, scores, target);
@@ -151,57 +154,78 @@ export function calculateReadiness(record, recentResults = [], target = null) {
  * Calculate readiness across all subjects for an exam
  */
 export function calculateExamReadiness(exam, records, subjectRecords, target = null) {
+  // Untouched concepts count as 0 (audit §5): subject readiness is averaged
+  // over the WHOLE syllabus for that subject, not just attempted concepts.
+  // Coverage = (mastered + proficient) / total concepts.
+  const subjects = { ...(subjectRecords || {}) };
+  for (const r of records || []) {
+    if (r.subject && !subjects[r.subject]) subjects[r.subject] = (records || []).filter(x => x.subject === r.subject);
+  }
   const subjectReadiness = {};
 
-  for (const [subject, records] of Object.entries(subjectRecords)) {
-    const conceptReadiness = records.map(r => {
-      const recentResults = records
-        .filter(rec => rec.concept === r.concept)
-        .map(rec => ({ score: rec.last_score }))
-        .filter(res => res.score != null);
-      return calculateReadiness(r, recentResults, target);
-    });
+  for (const [subject, subjRecords] of Object.entries(subjects)) {
+    const allConcepts = getConceptsForSubject(exam, subject);
+    const totalConcepts = allConcepts.length || subjRecords.length;
+    const byConcept = {};
+    for (const r of subjRecords) byConcept[r.concept] = r;
 
-    const avgScore = conceptReadiness.length
-      ? Math.round(conceptReadiness.reduce((sum, cr) => sum + cr.score, 0) / conceptReadiness.length)
-      : 0;
+    let scoreSum = 0;
+    let mastered = 0;
+    let proficient = 0;
+    const conceptReadiness = [];
+    const conceptNames = allConcepts.length ? allConcepts.map(c => c.name) : subjRecords.map(r => r.concept);
+    for (const name of conceptNames) {
+      const r = byConcept[name];
+      if (!r) continue; // untouched: contributes 0 to scoreSum, drags average
+      const cr = calculateReadiness(r, [{ score: r.last_score ?? r.lastScore }].filter(x => x.score != null), target);
+      conceptReadiness.push({ concept: name, ...cr });
+      scoreSum += cr.score;
+      const status = deriveStatus(r);
+      if (status === 'mastered') mastered++;
+      else if (status === 'proficient') proficient++;
+    }
 
-    const level = determineLevel(
-      avgScore,
-      avgScore, // simplified mastery
-      conceptReadiness.length ? conceptReadiness.every(cr => cr.factors.consistency > 50) ? 1 : 0 : 0,
-      records.reduce((sum, r) => sum + (r.attempts || 0), 0),
-      records.map(r => r.last_score).filter(s => s != null),
+    const avgScore = totalConcepts ? Math.round(scoreSum / totalConcepts) : 0;
+    const coverage = totalConcepts ? (mastered + proficient) / totalConcepts : 0;
+    let level = determineLevel(
+      avgScore, avgScore,
+      conceptReadiness.length && conceptReadiness.every(cr => cr.factors.consistency > 50) ? 1 : 0,
+      subjRecords.reduce((sum, r) => sum + (r.sessions || r.streak || 0), 0),
+      subjRecords.map(r => r.last_score ?? r.lastScore).filter(x => x != null),
       target,
     );
+    level = capLevelByCoverage(level, coverage);
 
     subjectReadiness[subject] = {
-      level,
-      avgScore,
-      conceptCount: records.length,
+      level, avgScore, coverage: Math.round(coverage * 100),
+      conceptCount: subjRecords.length, totalConcepts,
+      masteredCount: mastered, proficientCount: proficient,
+      untouchedCount: Math.max(0, totalConcepts - subjRecords.length),
       concepts: conceptReadiness,
     };
   }
 
-  // Overall exam readiness
   const allScores = Object.values(subjectReadiness).map(sr => sr.avgScore);
   const overallScore = allScores.length ? Math.round(allScores.reduce((a, b) => a + b, 0) / allScores.length) : 0;
-
-  const overallLevel = determineLevel(
-    overallScore,
-    overallScore,
-    Object.values(subjectReadiness).every(sr => sr.level === 'TARGET_READY' || sr.level === 'READY') ? 1 : 0,
-    records.reduce((sum, r) => sum + (r.attempts || 0), 0),
-    records.map(r => r.last_score).filter(s => s != null),
+  const coverages = Object.values(subjectReadiness).map(sr => sr.coverage / 100);
+  const overallCoverage = coverages.length ? coverages.reduce((a, b) => a + b, 0) / coverages.length : 0;
+  let overallLevel = determineLevel(
+    overallScore, overallScore,
+    Object.values(subjectReadiness).length && Object.values(subjectReadiness).every(sr => sr.level === 'TARGET_READY' || sr.level === 'READY') ? 1 : 0,
+    (records || []).reduce((sum, r) => sum + (r.sessions || r.streak || 0), 0),
+    (records || []).map(r => r.last_score ?? r.lastScore).filter(x => x != null),
     target,
   );
+  overallLevel = capLevelByCoverage(overallLevel, overallCoverage);
 
-  return {
-    exam,
-    overallLevel,
-    overallScore,
-    subjectReadiness,
-  };
+  return { exam, overallLevel, overallScore, overallCoverage: Math.round(overallCoverage * 100), subjectReadiness };
+}
+
+const LEVEL_ORDER = ['NOT_READY', 'DEVELOPING', 'ALMOST_READY', 'READY', 'TARGET_READY'];
+function capLevelByCoverage(level, coverage) {
+  // You cannot be exam-ready on a syllabus you mostly have not touched.
+  const cap = coverage < 0.5 ? 'DEVELOPING' : coverage < 0.8 ? 'ALMOST_READY' : coverage < 0.95 ? 'READY' : 'TARGET_READY';
+  return LEVEL_ORDER.indexOf(level) > LEVEL_ORDER.indexOf(cap) ? cap : level;
 }
 
 // ============================================================================
@@ -220,16 +244,19 @@ function calculateConsistency(scores) {
 }
 
 function calculateSpeedScore(recentResults) {
-  const timedResults = recentResults.filter(r => r.totalTime > 0);
-  if (!timedResults.length) return 0.5; // neutral if no timing data
-
-  // Good speed = completing within time limit without rushing
-  const avgTime = timedResults.reduce((sum, r) => sum + r.totalTime, 0) / timedResults.length;
-  // Assume 600 seconds (10 min) is good baseline
-  if (avgTime < 300) return 0.6; // might be rushing
-  if (avgTime <= 600) return 1.0;
-  if (avgTime <= 900) return 0.7;
-  return 0.4;
+  // Pace is judged per question against the UTME budget (~40s/question
+  // overall), not a generic 600s session baseline. No timing data → neutral,
+  // never free credit.
+  const paces = (recentResults || [])
+    .map(r => r.secondsPerQuestion ?? (r.totalTime > 0 && r.total > 0 ? r.totalTime / r.total : null))
+    .filter(x => x != null && x > 0);
+  if (!paces.length) return 0.5;
+  const avg = paces.reduce((a, b) => a + b, 0) / paces.length;
+  if (avg <= 40) return 1.0;
+  if (avg <= 60) return 0.8;
+  if (avg <= 90) return 0.55;
+  if (avg <= 120) return 0.35;
+  return 0.2;
 }
 
 function calculateTargetProximity(record, target) {

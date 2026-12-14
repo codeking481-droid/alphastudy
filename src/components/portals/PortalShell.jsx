@@ -9,7 +9,7 @@ const accents = {
   amber: "from-amber-500 to-orange-600",
 };
 
-export default function PortalShell({ title, subtitle, icon: Icon, accent = "indigo", onExit, children, footer }) {
+export default function PortalShell({ title, subtitle, icon: Icon, accent = "indigo", onExit, children, footer = null }) {
   return (
     <div className="h-full flex flex-col bg-background">
       <div className={`bg-gradient-to-r ${accents[accent]} text-white px-4 py-3 flex items-center gap-3 shadow-md`}>
