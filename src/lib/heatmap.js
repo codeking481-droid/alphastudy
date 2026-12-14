@@ -12,7 +12,7 @@
 // "% mastered" is mastered ÷ ALL concepts in the subject (foundation
 // rungs included), so the number can never flatter.
 
-import { FOCUS_SUBJECTS, getTopicsForSubject, resolveSubjectName } from './curriculum.js';
+import { FOCUS_SUBJECTS, getTopicsForSubject, resolveSubjectName, subjectLabelForExam, subjectsForExam } from './curriculum.js';
 import { deriveStatus, effectiveMastery, normalizeEvidence, accuracyOf } from './mastery.js';
 import { indexRecords, recordForNode } from './path.js';
 
@@ -84,7 +84,7 @@ function emptyCounts() {
  */
 export function buildHeatmap(records, { exam = 'JAMB', subject = 'Mathematics', now = new Date() } = {}) {
   const resolved = resolveSubjectName(subject);
-  const index = indexRecords(Array.isArray(records) ? records : []);
+  const index = indexRecords(Array.isArray(records) ? records : [], exam);
   const counts = emptyCounts();
   let total = 0;
   const topics = getTopicsForSubject(exam, resolved).map((topic) => {
@@ -100,6 +100,7 @@ export function buildHeatmap(records, { exam = 'JAMB', subject = 'Mathematics', 
   return {
     exam,
     subject: resolved,
+    subjectLabel: subjectLabelForExam(exam, resolved),
     topics,
     total,
     counts,
@@ -111,7 +112,8 @@ export function buildHeatmap(records, { exam = 'JAMB', subject = 'Mathematics', 
 }
 
 /** One-line summary per focus subject (tabs, share report, HUD reuse). */
-export function heatmapSubjectSummaries(records, { exam = 'JAMB', subjects = FOCUS_SUBJECTS, now = new Date() } = {}) {
+export function heatmapSubjectSummaries(records, { exam = 'JAMB', subjects = null, now = new Date() } = {}) {
+  subjects = subjects?.length ? subjects : (exam === 'WAEC' ? subjectsForExam('WAEC') : FOCUS_SUBJECTS);
   return subjects.map((subject) => {
     const map = buildHeatmap(records, { exam, subject, now });
     return {

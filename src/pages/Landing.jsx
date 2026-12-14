@@ -17,11 +17,12 @@ const FEATURES = [
   { icon: CalendarCheck2, title: "Daily plan to exam day", text: "Set your exam date and minutes per day. Each day mixes reviews, your weakest topic, new learning and speed work." },
   { icon: Gauge, title: "Speed drills", text: "60-second sprints and beat-your-best challenges train real CBT pace: about 40 seconds per question." },
   { icon: Flame, title: "Streaks & Road to 398", text: "XP, levels, combo and confetti make consistency addictive — while scores stay honest, never inflated." },
+  { icon: Target, title: "WAEC syllabus journey", text: "English, Maths, Physics, Chemistry, Biology and Economics topic by topic in syllabus order — lessons, objective practice and theory/practical prep. No fake grade promises." },
   { icon: WifiOff, title: "Built for Nigeria", text: "Installable, works on low-end Android, offline shell, light on data. Your progress is saved to your account." },
 ];
 
 const STEPS = [
-  ["1. Diagnose", "Find your true level across 302 syllabus topics — including foundations school skipped."],
+  ["1. Diagnose", "Find your true level across the syllabus journey (302 JAMB focus topics, 474 WAEC topics) — including foundations school skipped."],
   ["2. Learn", "AI lessons teach each weak topic from zero, then you practise with real past questions."],
   ["3. Remember", "Flashcards and spaced review bring topics back right before you'd forget them."],
   ["4. Prove it", "Timed drills and full CBT mocks scored /400 show honest progress toward your target."],
@@ -43,14 +44,14 @@ export default function Landing() {
       <main className="mx-auto max-w-5xl px-4">
         <section className="py-10 text-center sm:py-16">
           <motion.p initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="mx-auto inline-flex items-center gap-2 rounded-full bg-indigo-500/15 px-4 py-1.5 text-sm font-semibold text-indigo-300">
-            <Trophy className="h-4 w-4" /> Free JAMB preparation · No payment
+            <Trophy className="h-4 w-4" /> Free JAMB & WAEC preparation · No payment
           </motion.p>
           <motion.h1 initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.05 }} className="mx-auto mt-5 max-w-3xl text-4xl font-extrabold leading-tight sm:text-5xl">
             School may have written you off.
             <span className="bg-gradient-to-r from-indigo-400 to-fuchsia-400 bg-clip-text text-transparent"> Alpha Study won't.</span>
           </motion.h1>
           <p className="mx-auto mt-5 max-w-2xl text-base text-slate-300 sm:text-lg">
-            A complete JAMB system that takes you from wherever you are — even zero — to brilliant:
+            A complete JAMB + WAEC system that takes you from wherever you are — even zero — to brilliant:
             real past questions, an AI tutor, flashcards, a mistake notebook, speed drills and full
             CBT mocks scored /400, with a daily plan counting down to your exam.
           </p>
@@ -67,7 +68,7 @@ export default function Landing() {
             Honest scores always. We will never promise you a score — we give you the system to earn it.
           </p>
           <div className="mx-auto mt-10 grid max-w-3xl grid-cols-2 gap-3 text-center sm:grid-cols-4">
-            {[["793+", "questions in the bank"], ["302", "syllabus topics mapped"], ["180 Qs", "full mock, 120 minutes"], ["/400", "scored like real JAMB"]].map(([n, l]) => (
+            {[["920+", "questions in the bank"], ["474", "WAEC journey topics"], ["180 Qs", "full JAMB mock, 120 min"], ["/400", "scored like real JAMB"]].map(([n, l]) => (
               <div key={l} className="rounded-2xl bg-slate-900 px-3 py-4">
                 <div className="text-2xl font-extrabold text-indigo-300">{n}</div>
                 <div className="mt-1 text-xs text-slate-400">{l}</div>
@@ -111,7 +112,7 @@ export default function Landing() {
         </section>
 
         <section className="pb-14">
-          <h2 className="text-xl font-extrabold">Free JAMB guides</h2>
+          <h2 className="text-xl font-extrabold">Free JAMB & WAEC guides</h2>
           <nav className="mt-3 flex flex-wrap gap-x-5 gap-y-2 text-sm text-indigo-300">
             <a className="hover:text-indigo-200" href="/jamb-past-questions.html">JAMB past questions</a>
             <a className="hover:text-indigo-200" href="/jamb-cbt-practice.html">JAMB CBT practice</a>
@@ -120,12 +121,18 @@ export default function Landing() {
             <a className="hover:text-indigo-200" href="/jamb-chemistry.html">Chemistry</a>
             <a className="hover:text-indigo-200" href="/jamb-physics.html">Physics</a>
             <a className="hover:text-indigo-200" href="/jamb-use-of-english.html">Use of English</a>
+            <a className="hover:text-indigo-200" href="/jamb-biology.html">Biology</a>
+            <a className="hover:text-indigo-200" href="/jamb-economics.html">Economics</a>
+            <a className="hover:text-indigo-200" href="/waec-syllabus.html">WAEC syllabus</a>
+            <a className="hover:text-indigo-200" href="/waec-cbt-practice.html">WAEC practice</a>
+            <a className="hover:text-indigo-200" href="/waec-biology.html">WAEC Biology</a>
+            <a className="hover:text-indigo-200" href="/waec-economics.html">WAEC Economics</a>
           </nav>
         </section>
       </main>
 
       <footer className="border-t border-slate-800 py-6 text-center text-sm text-slate-500">
-        Alpha Study · Free JAMB (UTME) preparation for Nigerian students · Mathematics · Chemistry · Physics · Use of English
+        Alpha Study · Free JAMB (UTME) & WAEC preparation for Nigerian students · Mathematics · Chemistry · Physics · English · Biology · Economics
       </footer>
     </div>
   );

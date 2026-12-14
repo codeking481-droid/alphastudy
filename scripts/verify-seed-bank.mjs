@@ -4,8 +4,20 @@
 // provenance, duplicate, answer-key or numeric re-derivation checks.
 import { SEED_QUESTIONS } from '../src/lib/seedBank/index.js';
 import { validateSeedBank } from '../src/lib/seedBank/validate.js';
+import { getAllConcepts, resolveConceptName } from '../src/lib/curriculum.js';
 
-const { ok, errors, stats } = validateSeedBank(SEED_QUESTIONS);
+const curriculumConcepts = new Set();
+for (const exam of ['JAMB', 'WAEC']) {
+  for (const n of getAllConcepts(exam)) curriculumConcepts.add(`${n.subject}::${n.name}`);
+}
+// Legacy seed tags resolve through LEGACY_CONCEPT_ALIASES.
+for (const q of SEED_QUESTIONS) {
+  const resolved = resolveConceptName(q.curriculum_concept);
+  if (curriculumConcepts.has(`${q.subject}::${resolved}`)) {
+    curriculumConcepts.add(`${q.subject}::${q.curriculum_concept}`);
+  }
+}
+const { ok, errors, stats } = validateSeedBank(SEED_QUESTIONS, curriculumConcepts);
 console.log(`Seed bank: ${stats.total} original practice questions`);
 console.log('  by subject:   ', stats.bySubject);
 console.log('  by difficulty:', stats.byDifficulty);

@@ -67,13 +67,14 @@ export function newSrsState(now = new Date()) {
 
 /** @param {any} opts */
 export function createCard(opts = {}) {
-  const { id, front, back, subject = null, concept = null, source = "concept", name = null, now = new Date() } = opts;
+  const { id, front, back, subject = null, concept = null, source = "concept", name = null, exam = null, now = new Date() } = opts;
   return {
     id: String(id),
     front: String(front ?? ""),
     back: String(back ?? ""),
     subject,
     concept,
+    exam,
     source,
     ...(name ? { name } : {}),
     srs: newSrsState(now),
@@ -211,10 +212,10 @@ export function isDue(card, now = new Date()) {
  * Weakness = low retrievability + lapses + high difficulty. New cards
  * (never graded) come after overdue reviews, ordered by priority hint.
  */
-export function dueQueue(cards, { now = new Date(), cap = DEFAULT_DAILY_CAP, subject = null } = {}) {
+export function dueQueue(cards, { now = new Date(), cap = DEFAULT_DAILY_CAP, subject = null, exam = null } = {}) {
   const nowMs = toMs(now);
   const scored = (cards || [])
-    .filter((c) => c && (!subject || c.subject === subject) && isDue(c, now))
+    .filter((c) => c && (!subject || c.subject === subject) && (!exam || !c.exam || c.exam === exam) && isDue(c, now))
     .map((c) => {
       const isNew = !c.srs?.reps;
       const overdueDays = c.srs?.due ? Math.max(0, (nowMs - toMs(c.srs.due)) / DAY_MS) : 0;
@@ -267,6 +268,7 @@ export function mistakeToCard(mistake, now = new Date()) {
       back: backLines.join("\n\n"),
       subject,
       concept,
+      exam: mistake.exam || null,
       source: "mistake",
       now,
     }),
@@ -308,6 +310,7 @@ export function buildDeck({
   mistakes = [],
   records = [],
   subject = null,
+  exam = null,
   savedCards = [],
   now = new Date(),
   dailyCap = DEFAULT_DAILY_CAP,
@@ -360,7 +363,7 @@ export function buildDeck({
     if (saved.front && saved.back) all.set(saved.id, saved);
   }
 
-  return dueQueue([...all.values()], { now, cap: dailyCap, subject });
+  return dueQueue([...all.values()], { now, cap: dailyCap, subject, exam });
 }
 
 /** Counts for headers/empty states, without building a session. */

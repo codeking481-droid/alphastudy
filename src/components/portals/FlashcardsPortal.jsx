@@ -56,6 +56,7 @@ export default function FlashcardsPortal({ mistakes = [], records = [], config =
     mistakes,
     records,
     subject: subjectFilter === "All" ? null : subjectFilter,
+    exam: config.exam === "WAEC" || config.exam === "JAMB" ? config.exam : null,
     savedCards: saved,
     dailyCap,
   }), [mistakes, records, dailyCap]);

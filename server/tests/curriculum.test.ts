@@ -70,7 +70,7 @@ describe('UTME geometry', () => {
 });
 
 describe('exam support honesty + Literature naming', () => {
-  it('API flags JAMB supported and WAEC/NECO unsupported', async () => {
+  it('API flags JAMB+WAEC supported and NECO unsupported (honest WAEC scope)', async () => {
     const app: any = Fastify();
     await app.register(curriculumRoutes);
     await app.ready();
@@ -81,9 +81,11 @@ describe('exam support honesty + Literature naming', () => {
     const exams = JSON.parse(res.body).data;
     const byCode = Object.fromEntries(exams.map((e: any) => [e.code, e]));
     expect(byCode.JAMB.supported).toBe(true);
-    expect(byCode.WAEC.supported).toBe(false);
+    expect(byCode.WAEC.supported).toBe(true);
+    expect(byCode.WAEC.subjects).toEqual(['Use of English', 'Mathematics', 'Physics', 'Chemistry', 'Biology', 'Economics']);
+    expect(byCode.WAEC.conceptCount).toBeGreaterThanOrEqual(470);
     expect(byCode.NECO.supported).toBe(false);
-    expect(byCode.WAEC.supportNote).toMatch(/Not yet supported/);
+    expect(byCode.WAEC.supportNote).toMatch(/No grade prediction, mock exam or past-question claim/);
     await app.close();
   });
 
@@ -93,7 +95,7 @@ describe('exam support honesty + Literature naming', () => {
       await import('../../src/lib/curriculum.js');
     expect(EXAMS.JAMB.subjects).toContain('Literature in English');
     expect(EXAMS.JAMB.supported).toBe(true);
-    expect(EXAMS.WAEC.supported).toBe(false);
+    expect(EXAMS.WAEC.supported).toBe(true);
     expect(EXAMS.NECO.supported).toBe(false);
     expect(CURRICULUM.JAMB['Literature in English']).toBeDefined();
     expect(CURRICULUM.JAMB.Literature).toBeUndefined();

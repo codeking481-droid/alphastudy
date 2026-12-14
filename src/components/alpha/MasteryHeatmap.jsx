@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from "react";
 import { LayoutGrid, BookOpen, PencilLine } from "lucide-react";
-import { FOCUS_SUBJECTS } from "@/lib/curriculum";
+import { subjectsForExam } from "@/lib/curriculum";
 import { buildHeatmap, HEATMAP_STATUSES, heatmapStatusLabel } from "@/lib/heatmap";
 import { shortSubject, subjectTheme } from "@/lib/subjectTheme";
 
@@ -29,9 +29,9 @@ const LEGEND_DOTS = {
  *           exam?: string, initialSubject?: string }} props
  */
 export default function MasteryHeatmap({ records, onLaunchStep, exam = "JAMB", initialSubject = "Mathematics" }) {
-  const [subject, setSubject] = useState(
-    FOCUS_SUBJECTS.includes(initialSubject) ? initialSubject : "Mathematics",
-  );
+  const subjects = subjectsForExam(exam);
+  const [picked, setSubject] = useState(initialSubject);
+  const subject = subjects.includes(picked) ? picked : "Mathematics";
   const [selectedId, setSelectedId] = useState(null);
   const map = useMemo(
     () => buildHeatmap(records || [], { exam, subject }),
@@ -67,7 +67,7 @@ export default function MasteryHeatmap({ records, onLaunchStep, exam = "JAMB", i
       </div>
 
       <div className="flex flex-wrap gap-1.5 mt-2" role="tablist" aria-label="Subject">
-        {FOCUS_SUBJECTS.map((s) => {
+        {subjects.map((s) => {
           const theme = subjectTheme(s);
           const active = s === subject;
           return (

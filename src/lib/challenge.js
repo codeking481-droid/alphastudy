@@ -6,7 +6,7 @@
 // dropped on both encode and decode. Personal bests live in localStorage
 // on the student's own phone.
 
-import { FOCUS_SUBJECTS, getConceptsForSubject, resolveSubjectName } from './curriculum.js';
+import { SUPPORTED_SUBJECTS, getConceptsForSubject, resolveSubjectName } from './curriculum.js';
 import { effectiveMastery, normalizeEvidence } from './mastery.js';
 
 export const SPRINT_SECONDS = 60;
@@ -37,15 +37,15 @@ export function sanitizeChallengerName(name) {
 
 export function normalizeChallengeSubject(subject) {
   const resolved = resolveSubjectName(subject);
-  return FOCUS_SUBJECTS.includes(resolved) ? resolved : null;
+  return SUPPORTED_SUBJECTS.includes(resolved) ? resolved : null;
 }
 
 /** Sprint configuration for a subject (60 seconds, fixed question count). */
-export function sprintConfig(subject = 'Mathematics', { count = SPRINT_QUESTIONS, seconds = SPRINT_SECONDS } = {}) {
+export function sprintConfig(subject = 'Mathematics', { count = SPRINT_QUESTIONS, seconds = SPRINT_SECONDS, exam = 'JAMB' } = {}) {
   const resolved = normalizeChallengeSubject(subject) || 'Mathematics';
   return {
     subject: resolved,
-    exam: 'JAMB',
+    exam: exam === 'WAEC' ? 'WAEC' : 'JAMB',
     seconds: clampInt(seconds, 15, 600, SPRINT_SECONDS),
     count: clampInt(count, 1, 50, SPRINT_QUESTIONS),
   };
@@ -59,22 +59,23 @@ export function sprintConfig(subject = 'Mathematics', { count = SPRINT_QUESTIONS
  * Concept choice: weakest attempted concept in the subject, else the
  * first JAMB-tier concept — a sprint never starts on a locked foundation.
  */
-export function sprintStep({ subject = 'Mathematics', records = [], challenge = null, now = new Date() } = {}) {
+export function sprintStep({ subject = 'Mathematics', records = [], challenge = null, now = new Date(), exam = 'JAMB' } = {}) {
   const cfg = sprintConfig(challenge?.subject || subject, {
     count: challenge?.count ?? SPRINT_QUESTIONS,
     seconds: challenge?.seconds ?? SPRINT_SECONDS,
+    exam: challenge?.exam || exam,
   });
   const attempted = (Array.isArray(records) ? records : [])
-    .filter((r) => r && resolveSubjectName(r.subject) === cfg.subject && normalizeEvidence(r).questions > 0)
+    .filter((r) => r && (r.exam || 'JAMB') === cfg.exam && resolveSubjectName(r.subject) === cfg.subject && normalizeEvidence(r).questions > 0)
     .sort((a, b) => effectiveMastery(a, now) - effectiveMastery(b, now));
-  const fallback = getConceptsForSubject('JAMB', cfg.subject, { tier: 'jamb' })[0]
-    || getConceptsForSubject('JAMB', cfg.subject)[0];
+  const fallback = getConceptsForSubject(cfg.exam, cfg.subject, { tier: 'jamb' })[0]
+    || getConceptsForSubject(cfg.exam, cfg.subject)[0];
   const concept = attempted[0]?.concept || fallback?.name || cfg.subject;
   return {
     kind: 'practice',
     concept,
     subject: cfg.subject,
-    exam: 'JAMB',
+    exam: cfg.exam,
     reason: challenge ? 'friend_challenge' : 'challenge_sprint',
     question_count: cfg.count,
     duration_seconds: cfg.seconds,
@@ -95,7 +96,7 @@ export function loadBests(storage = defaultStorage()) {
     const parsed = JSON.parse(storage.getItem(BESTS_STORAGE_KEY) || '{}');
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
     const out = {};
-    for (const subject of FOCUS_SUBJECTS) {
+    for (const subject of SUPPORTED_SUBJECTS) {
       const b = parsed[subject];
       if (b && Number.isFinite(Number(b.score))) {
         out[subject] = {

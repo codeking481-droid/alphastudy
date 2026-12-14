@@ -22,7 +22,7 @@
 
 import { weakestAttempted } from "./vision.js";
 import { nextConcept } from "./path.js";
-import { getConceptByName, resolveConceptName } from "./curriculum.js";
+import { FOCUS_SUBJECTS, getConceptByName, resolveConceptName, resolveSubjectName, subjectsForExam } from "./curriculum.js";
 import { normalizeEvidence } from "./mastery.js";
 
 export const STUDY_PLAN_SETTINGS_KEY = "alpha_study_plan_settings_v1";
@@ -30,7 +30,12 @@ export const STUDY_PLAN_SETTINGS_KEY = "alpha_study_plan_settings_v1";
 export const DEFAULT_SETTINGS = {
   examDate: null, // 'YYYY-MM-DD' (local calendar day) or null = not set
   minutesPerDay: 60,
-  targetScore: 398,
+  targetScore: 398, // JAMB /400 target (goal, never a prediction)
+  targetGrade: "A1", // WAEC grade target (goal, never a prediction)
+  track: "JAMB", // 'JAMB' | 'WAEC'
+  subjects: [...FOCUS_SUBJECTS],
+  journeySubject: null,
+  journeyConceptId: null,
   ifThenPlan: "",
 };
 
@@ -64,6 +69,18 @@ export function normalizeSettings(raw = {}) {
     targetScore: Number.isFinite(target) && target > 0
       ? Math.min(400, Math.max(100, Math.round(target)))
       : DEFAULT_SETTINGS.targetScore,
+    targetGrade: ["A1","B2","B3","C4","C5","C6"].includes(String(r.targetGrade || "").toUpperCase())
+      ? String(r.targetGrade).toUpperCase() : DEFAULT_SETTINGS.targetGrade,
+    track: String(r.track || r.exam || "JAMB").toUpperCase() === "WAEC" ? "WAEC" : "JAMB",
+    subjects: (() => {
+      const track = String(r.track || r.exam || "JAMB").toUpperCase() === "WAEC" ? "WAEC" : "JAMB";
+      const allowed = subjectsForExam(track);
+      const picked = Array.isArray(r.subjects)
+        ? r.subjects.map(resolveSubjectName).filter((x) => allowed.includes(x)) : [];
+      return picked.length ? [...new Set(picked)] : (track === "WAEC" ? [...allowed] : [...FOCUS_SUBJECTS]);
+    })(),
+    journeySubject: r.journeySubject ? resolveSubjectName(r.journeySubject) : null,
+    journeyConceptId: r.journeyConceptId ? String(r.journeyConceptId).slice(0, 120) : null,
     ifThenPlan: String(r.ifThenPlan ?? r.if_then_plan ?? "").trim().slice(0, 240),
   };
 }
@@ -204,7 +221,7 @@ export function sortDueForTriage(dueReviews = []) {
 
 function stepFor(kind, source, reason) {
   if (!source?.concept) {
-    return { kind, concept: null, subject: source?.subject || null, exam: "JAMB", reason };
+    return { kind, concept: null, subject: source?.subject || null, exam: source?.exam || "JAMB", reason };
   }
   return {
     kind,
@@ -272,7 +289,7 @@ function topMistakeConcept(mistakes) {
   for (const m of mistakes || []) {
     if (!m?.concept) continue;
     const key = `${m.subject || ""}::${m.concept}`;
-    const prev = counts.get(key) || { concept: m.concept, subject: m.subject || null, exam: m.exam || "JAMB", count: 0 };
+    const prev = counts.get(key) || { concept: m.concept, subject: m.subject || null, exam: m.exam || null, count: 0 };
     prev.count += 1;
     counts.set(key, prev);
   }
@@ -303,11 +320,12 @@ export function buildTodayPlan({ records = [], dueReviews = [], mistakes = [], s
   const nowDate = now instanceof Date ? now : new Date(now);
   const days = daysToExam(clean.examDate, nowDate);
   const phase = urgencyPhase(days);
-  const list = asList(records);
-  const due = sortDueForTriage(dueReviews);
+  const track = clean.track;
+  const list = asList(records).filter((r) => (r.exam || "JAMB") === track);
+  const due = sortDueForTriage((dueReviews || []).filter((r) => (r.exam || "JAMB") === track));
   const mistakeList = (mistakes || []).filter(Boolean);
 
-  const weakest = weakestAttempted(list, nowDate);
+  const weakest = weakestAttempted(list.filter((r) => clean.subjects.includes(resolveSubjectName(r.subject))), nowDate);
   const attempted = list.filter((r) => normalizeEvidence(r).questions > 0);
 
   // ── triage: is today behind what the countdown demands? ──
@@ -343,7 +361,7 @@ export function buildTodayPlan({ records = [], dueReviews = [], mistakes = [], s
     for (let attempt = 0; attempt < 3; attempt++) {
       let next = null;
       try {
-        next = nextConcept(list, { now: nowDate, respectDueReviews: false, excludeIds });
+        next = nextConcept(list, { exam: track, subjects: clean.subjects, now: nowDate, respectDueReviews: false, excludeIds });
       } catch { break; /* curriculum unavailable — other blocks still stand */ }
       if (!next?.concept || next.type === "complete" || next.type === "locked") break;
       if (!taken.has(`${next.subject}::${next.concept}`)) { newTopic = next; break; }
@@ -407,7 +425,7 @@ export function buildTodayPlan({ records = [], dueReviews = [], mistakes = [], s
   candidates.push({
     type: "speed", share: shares.speed, cap: BLOCK_CAPS.speed,
     title: speedSource ? `Speed set — ${speedSource.concept}` : "Speed set — mixed topics",
-    detail: "Timed at real UTME pace (~40s per question). Speed is trained, not wished for.",
+    detail: track === "WAEC" ? "Timed objective practice at WAEC pace. Speed is trained, not wished for." : "Timed at real UTME pace (~40s per question). Speed is trained, not wished for.",
     source: speedSource,
     step: stepFor("speed", speedSource, "speed_set"),
   });
@@ -435,7 +453,7 @@ export function buildTodayPlan({ records = [], dueReviews = [], mistakes = [], s
     questionCount: questionEstimate(b.type, b.minutes),
     concept: b.source?.concept || null,
     subject: b.source?.subject || null,
-    exam: b.source?.exam || "JAMB",
+    exam: b.source?.exam || track,
     step: b.step,
     ...(b.placeholder ? { placeholder: true } : {}),
   }));

@@ -7,11 +7,14 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { curriculumSnapshot, validateCurriculum } from '../curriculum.js';
 
-const check = validateCurriculum('JAMB');
-if (!check.ok) {
-  console.error('Curriculum invalid, not syncing:\n' + check.errors.join('\n'));
+const checks = ['JAMB', 'WAEC'].map((exam) => ({ exam, ...validateCurriculum(exam) }));
+const bad = checks.filter((c) => !c.ok);
+if (bad.length) {
+  console.error('Curriculum invalid, not syncing:\n'
+    + bad.flatMap((c) => c.errors.map((e) => `${c.exam}: ${e}`)).join('\n'));
   process.exit(1);
 }
+const check = checks[0];
 const here = dirname(fileURLToPath(import.meta.url));
 const target = join(here, '../../../server/src/routes/curriculum-data.ts');
 const snapshot = curriculumSnapshot();
@@ -21,4 +24,4 @@ writeFileSync(target,
   + 'export const CURRICULUM_DATA = '
   + JSON.stringify(snapshot, null, 2)
   + ' as const;\n');
-console.log(`Wrote ${target} (${check.nodeCount} nodes)`);
+console.log(`Wrote ${target} (JAMB ${checks[0].nodeCount} nodes, WAEC ${checks[1].nodeCount} nodes)`);

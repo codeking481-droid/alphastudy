@@ -270,7 +270,7 @@ export async function runBulkSync(opts: {
         stats.skippedSynthetic += batch.skippedSynthetic;
 
         for (const q of batch.questions) {
-          seenKeys.add(questionDedupKey(q.questionText, q.subject));
+          seenKeys.add(questionDedupKey(q.questionText, q.subject, q.exam));
           if (q.externalId) seenIds.add(q.externalId);
           if (q.explanation) stats.withExplanation++;
           let ok = false;

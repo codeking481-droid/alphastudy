@@ -59,6 +59,20 @@ const THEMES = {
     selected: "border-emerald-500 bg-emerald-50",
     ring: "ring-emerald-500",
   },
+  biology: {
+    key: "biology", dot: "bg-teal-500", bar: "bg-teal-500", text: "text-teal-700",
+    soft: "bg-teal-50", border: "border-teal-300", hoverBorder: "hover:border-teal-300",
+    icon: "bg-teal-100 text-teal-700", accentBorder: "border-l-teal-500",
+    chipActive: "bg-teal-600 text-white border-teal-600",
+    selected: "border-teal-500 bg-teal-50", ring: "ring-teal-500",
+  },
+  economics: {
+    key: "economics", dot: "bg-rose-500", bar: "bg-rose-500", text: "text-rose-700",
+    soft: "bg-rose-50", border: "border-rose-300", hoverBorder: "hover:border-rose-300",
+    icon: "bg-rose-100 text-rose-700", accentBorder: "border-l-rose-500",
+    chipActive: "bg-rose-600 text-white border-rose-600",
+    selected: "border-rose-500 bg-rose-50", ring: "ring-rose-500",
+  },
   default: {
     key: "default",
     dot: "bg-indigo-500",
@@ -81,6 +95,8 @@ export function subjectTheme(subject) {
   if (s.includes("math")) return THEMES.mathematics;
   if (s.includes("physics")) return THEMES.physics;
   if (s.includes("chem")) return THEMES.chemistry;
+  if (s.includes("biolog")) return THEMES.biology;
+  if (s.includes("econom")) return THEMES.economics;
   return THEMES.default;
 }
 
@@ -89,5 +105,7 @@ export function shortSubject(subject) {
   const s = String(subject || "");
   if (/english/i.test(s)) return "English";
   if (/math/i.test(s)) return "Maths";
+  if (/economics/i.test(s)) return "Econs";
+  if (/biology/i.test(s)) return "Biology";
   return s;
 }

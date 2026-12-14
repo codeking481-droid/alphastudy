@@ -11,9 +11,12 @@ import { CURRICULUM_DATA } from './curriculum-data.js';
 // generated snapshot of the client source of truth
 // (src/lib/curriculum.js + src/lib/curriculum/*.js). Regenerate with
 // `node src/lib/curriculum/sync-server.mjs`; a test fails on drift.
-// "Syllabus-aligned" — never present this as an official JAMB document.
-// WAEC/NECO have zero curriculum and are reported supported:false with no
-// subjects, rather than advertised as offered exams.
+// "Syllabus-aligned" — never present this as an official JAMB/WAEC
+// document. JAMB + WAEC tracks share one subject graph with per-exam
+// overlays; WAEC v1 = journey + lessons + objective practice +
+// theory/practical preparation (no grade prediction/mock/past-question
+// claim). NECO remains unsupported. Routes accept ?exam=JAMB|WAEC
+// (default JAMB, so existing clients keep working).
 // ============================================================================
 
 export const UTME_GEOMETRY = {
@@ -48,19 +51,33 @@ export const JAMB_TARGET_BANDS = [
 
 type ConceptNode = {
   id: string; name: string; subject: string; topic: string;
-  tier: string; prerequisites: readonly string[];
+  tier: string; exams?: readonly string[]; format?: string;
+  prerequisites: readonly string[];
   prerequisiteNames: readonly string[]; examWeight: number; order: number;
 };
+type SubjectGraph = Record<string, { topics: { name: string; tier: string; exams?: readonly string[]; format?: string; concepts: ConceptNode[] }[] }>;
+type ExamStats = { total: number; foundation: number; jamb: number; examTier?: number; focusTotal: number;
+  subjects: Record<string, { total: number; foundation: number; jamb: number; topics: number; focus: boolean }> };
 
 const DATA = CURRICULUM_DATA as unknown as {
   version: string;
   label: string;
   focusSubjects: string[];
+  supportedSubjects?: string[];
   exams: Record<string, Record<string, unknown>>;
-  subjects: Record<string, { topics: { name: string; tier: string; concepts: ConceptNode[] }[] }>;
-  stats: { total: number; foundation: number; jamb: number; focusTotal: number;
-    subjects: Record<string, { total: number; foundation: number; jamb: number; topics: number; focus: boolean }> };
+  subjects: Record<string, SubjectGraph>; // per exam: { JAMB: {...}, WAEC: {...} }
+  stats: Record<string, ExamStats>; // per exam
 };
+
+export function normalizeExam(exam?: string | null): string {
+  return String(exam || 'JAMB').toUpperCase() === 'WAEC' ? 'WAEC' : 'JAMB';
+}
+function subjectsOf(exam: string): SubjectGraph {
+  return DATA.subjects[normalizeExam(exam)] || {};
+}
+function statsOf(exam: string): ExamStats {
+  return DATA.stats[normalizeExam(exam)] || DATA.stats.JAMB;
+}
 
 const SUBJECT_ALIASES: Record<string, string> = {
   English: 'Use of English',
@@ -70,31 +87,38 @@ const SUBJECT_ALIASES: Record<string, string> = {
   Math: 'Mathematics',
 };
 
-export function resolveSubjectName(subject: string): string {
+export function resolveSubjectName(subject: string, exam = 'JAMB'): string {
   const decoded = decodeURIComponent(subject || '').trim();
-  if (DATA.subjects[decoded]) return decoded;
+  const subjects = subjectsOf(exam);
+  if (subjects[decoded]) return decoded;
   if (SUBJECT_ALIASES[decoded]) return SUBJECT_ALIASES[decoded];
-  const ci = Object.keys(DATA.subjects)
+  const ci = Object.keys(subjects)
     .find((s) => s.toLowerCase() === decoded.toLowerCase());
   return ci || decoded;
 }
 
-export function allConceptNodes(): ConceptNode[] {
+export function allConceptNodes(exam = 'JAMB'): ConceptNode[] {
   const out: ConceptNode[] = [];
-  for (const subject of Object.values(DATA.subjects)) {
+  for (const subject of Object.values(subjectsOf(exam))) {
     for (const topic of subject.topics) out.push(...topic.concepts);
   }
   return out.sort((a, b) => a.order - b.order);
 }
 
-const NODE_BY_ID = new Map(allConceptNodes().map((n) => [n.id, n]));
+const NODE_BY_ID = new Map<string, ConceptNode>();
+for (const exam of Object.keys(DATA.subjects)) {
+  for (const n of allConceptNodes(exam)) NODE_BY_ID.set(`${exam}:${n.id}`, n);
+}
+function nodeById(id: string, exam = 'JAMB'): ConceptNode | undefined {
+  return NODE_BY_ID.get(`${normalizeExam(exam)}:${id}`);
+}
 
 /** Topological order (prerequisites first, cross-subject included). */
-export function topologicalNodes(subjects?: string[]): ConceptNode[] {
+export function topologicalNodes(subjects?: string[], exam = 'JAMB'): ConceptNode[] {
   const wanted = subjects?.length
-    ? new Set(subjects.map(resolveSubjectName))
+    ? new Set(subjects.map((x) => resolveSubjectName(x, exam)))
     : null;
-  const nodes = allConceptNodes().filter((n) => !wanted || wanted.has(n.subject));
+  const nodes = allConceptNodes(exam).filter((n) => !wanted || wanted.has(n.subject));
   const inSet = new Set(nodes.map((n) => n.id));
   const remaining = new Map(nodes.map((n) => [n.id, n]));
   const emitted = new Set<string>();
@@ -113,7 +137,7 @@ export function topologicalNodes(subjects?: string[]): ConceptNode[] {
 }
 
 export type PathRecord = {
-  subject?: string; concept?: string; conceptId?: string;
+  subject?: string; concept?: string; conceptId?: string; exam?: string;
   status?: string; mastery_score?: number; masteryScore?: number;
 };
 
@@ -123,13 +147,19 @@ export type PathRecord = {
  * (status + mastery score; untouched = 0). Unlock bar: proficient/
  * mastered status or mastery >= 65 on every prerequisite.
  */
-export function serverNextConcept(records: PathRecord[] = [], subjects?: string[]) {
-  const wanted = (subjects?.length ? subjects : DATA.focusSubjects).map(resolveSubjectName);
+export function serverNextConcept(records: PathRecord[] = [], subjects?: string[], exam = 'JAMB') {
+  const track = normalizeExam(exam);
+  const defaultSubjects = track === 'WAEC'
+    ? (DATA.exams.WAEC.subjects as string[]) : DATA.focusSubjects;
+  const wanted = (subjects?.length ? subjects : defaultSubjects)
+    .map((x) => resolveSubjectName(x, track));
   const byId = new Map<string, PathRecord>();
   const byName = new Map<string, PathRecord>();
   for (const r of records || []) {
+    // Exam-scoped evidence: other-track records never count here.
+    if ((r.exam || 'JAMB') !== track) continue;
     if (r.conceptId) byId.set(r.conceptId, r);
-    if (r.subject && r.concept) byName.set(`${resolveSubjectName(r.subject)}::${r.concept}`, r);
+    if (r.subject && r.concept) byName.set(`${resolveSubjectName(r.subject, track)}::${r.concept}`, r);
   }
   const recordOf = (n: ConceptNode) => byId.get(n.id) || byName.get(`${n.subject}::${n.name}`);
   const masteryOf = (n: ConceptNode) => {
@@ -138,17 +168,17 @@ export function serverNextConcept(records: PathRecord[] = [], subjects?: string[
   };
   const statusOf = (n: ConceptNode) => recordOf(n)?.status || 'not_started';
   const unlocked = (n: ConceptNode) => n.prerequisites.every((id) => {
-    const pre = NODE_BY_ID.get(id);
+    const pre = nodeById(id, track);
     if (!pre) return false;
     const st = statusOf(pre);
     return st === 'mastered' || st === 'proficient' || masteryOf(pre) >= 65;
   });
 
-  const nodes = allConceptNodes()
+  const nodes = allConceptNodes(track)
     .filter((n) => wanted.includes(n.subject))
     .map((n) => ({ node: n, mastery: masteryOf(n), status: statusOf(n), unlocked: unlocked(n) }));
   const unmastered = nodes.filter((x) => x.status !== 'mastered');
-  if (!unmastered.length) return { type: 'complete', reason: 'all_mastered', subjects: wanted };
+  if (!unmastered.length) return { type: 'complete', reason: 'all_mastered', exam: track, subjects: wanted };
   const candidates = unmastered.filter((x) => x.unlocked).sort((a, b) =>
     (a.mastery - b.mastery)
     || ((a.node.tier === 'foundation' ? 0 : 1) - (b.node.tier === 'foundation' ? 0 : 1))
@@ -163,11 +193,11 @@ export function serverNextConcept(records: PathRecord[] = [], subjects?: string[
       const id = stack.pop() as string;
       if (ancestorIds.has(id)) continue;
       ancestorIds.add(id);
-      const pre = NODE_BY_ID.get(id);
+      const pre = nodeById(id, track);
       if (pre) stack.push(...pre.prerequisites);
     }
     const ancestors = [...ancestorIds]
-      .map((id) => NODE_BY_ID.get(id))
+      .map((id) => nodeById(id, track))
       .filter((n): n is ConceptNode => Boolean(n))
       .map((n) => ({ node: n, mastery: masteryOf(n), status: statusOf(n), unlocked: unlocked(n) }))
       .filter((x) => x.status !== 'mastered' && x.unlocked)
@@ -179,7 +209,7 @@ export function serverNextConcept(records: PathRecord[] = [], subjects?: string[
     }
     const pick = ancestors[0];
     return {
-      type: 'learn', reason: 'prerequisite_foundation',
+      type: 'learn', reason: 'prerequisite_foundation', exam: track,
       subject: pick.node.subject, concept: pick.node.name, conceptId: pick.node.id,
       topic: pick.node.topic, tier: pick.node.tier, mastery: pick.mastery,
       status: pick.status, prerequisites: pick.node.prerequisiteNames,
@@ -188,7 +218,7 @@ export function serverNextConcept(records: PathRecord[] = [], subjects?: string[
   }
   const pick = candidates[0];
   return {
-    type: 'learn',
+    type: 'learn', exam: track,
     reason: pick.mastery === 0 ? 'weakest_unlocked_untouched' : 'weakest_unlocked',
     subject: pick.node.subject,
     concept: pick.node.name,
@@ -219,8 +249,9 @@ export async function curriculumRoutes(app: FastifyInstance) {
       curriculumAvailable: e.curriculumAvailable,
       subjects: e.subjects,
       subjectCount: (e.subjects as string[]).length,
-      conceptCount: e.code === 'JAMB' ? DATA.stats.total : 0,
-      focusConceptCount: e.code === 'JAMB' ? DATA.stats.focusTotal : 0,
+      conceptCount: DATA.stats[e.code as string]?.total ?? 0,
+      focusConceptCount: DATA.stats[e.code as string]?.focusTotal ?? 0,
+      subjectLabels: e.subjectLabels ?? null,
       maxScore: e.maxScore ?? null,
       targetBands: e.targetBands ?? null,
       gradeScale: e.gradeScale ?? null,
@@ -246,8 +277,8 @@ export async function curriculumRoutes(app: FastifyInstance) {
           maxScorePerSubject: UTME_GEOMETRY.maxScorePerSubject,
           maxScore: UTME_GEOMETRY.maxTotalScore,
           targetBands: JAMB_TARGET_BANDS,
-          stats: DATA.stats,
-        } : {}),
+          stats: statsOf('JAMB'),
+        } : { stats: statsOf(code) }),
       },
     });
   });
@@ -262,16 +293,19 @@ export async function curriculumRoutes(app: FastifyInstance) {
 
   // GET /api/curriculum/subjects/:subject/topics
   app.get('/api/curriculum/subjects/:subject/topics', auth, async (request: FastifyRequest, reply: FastifyReply) => {
-    const subject = resolveSubjectName((request.params as { subject: string }).subject);
-    const data = DATA.subjects[subject];
+    const exam = normalizeExam((request.query as { exam?: string }).exam);
+    const subject = resolveSubjectName((request.params as { subject: string }).subject, exam);
+    const data = subjectsOf(exam)[subject];
     if (!data) return reply.status(404).send({ success: false, error: 'Subject not found' });
     return reply.send({
       success: true,
       data: {
         subject,
-        stats: DATA.stats.subjects[subject] || null,
+        exam,
+        stats: statsOf(exam).subjects[subject] || null,
         topics: data.topics.map((t) => ({
-          name: t.name, tier: t.tier, conceptCount: t.concepts.length,
+          name: t.name, tier: t.tier, format: t.format || 'objective',
+          conceptCount: t.concepts.length,
           concepts: t.concepts,
         })),
       },
@@ -280,26 +314,29 @@ export async function curriculumRoutes(app: FastifyInstance) {
 
   // GET /api/curriculum/subjects/:subject/concepts?tier=foundation|jamb
   app.get('/api/curriculum/subjects/:subject/concepts', auth, async (request: FastifyRequest, reply: FastifyReply) => {
-    const subject = resolveSubjectName((request.params as { subject: string }).subject);
-    const { tier } = request.query as { tier?: string };
-    const data = DATA.subjects[subject];
+    const { tier, exam: examQuery } = request.query as { tier?: string; exam?: string };
+    const exam = normalizeExam(examQuery);
+    const subject = resolveSubjectName((request.params as { subject: string }).subject, exam);
+    const data = subjectsOf(exam)[subject];
     if (!data) return reply.status(404).send({ success: false, error: 'Subject not found' });
     const concepts = data.topics.flatMap((t) => t.concepts)
       .filter((c) => !tier || c.tier === tier);
-    return reply.send({ success: true, data: { subject, tier: tier || 'all', count: concepts.length, concepts } });
+    return reply.send({ success: true, data: { subject, exam, tier: tier || 'all', count: concepts.length, concepts } });
   });
 
   // GET /api/curriculum/concepts/:id — one node + resolved prerequisites
   app.get('/api/curriculum/concepts/:id', auth, async (request: FastifyRequest, reply: FastifyReply) => {
     const { id } = request.params as { id: string };
-    const node = NODE_BY_ID.get(id);
+    const exam = normalizeExam((request.query as { exam?: string }).exam);
+    const node = nodeById(id, exam);
     if (!node) return reply.status(404).send({ success: false, error: 'Concept not found' });
     return reply.send({
       success: true,
       data: {
         ...node,
-        prerequisiteNodes: node.prerequisites.map((pid) => NODE_BY_ID.get(pid)).filter(Boolean),
-        dependents: allConceptNodes().filter((n) => n.prerequisites.includes(id))
+        exam,
+        prerequisiteNodes: node.prerequisites.map((pid) => nodeById(pid, exam)).filter(Boolean),
+        dependents: allConceptNodes(exam).filter((n) => n.prerequisites.includes(id))
           .map((n) => ({ id: n.id, name: n.name, subject: n.subject })),
       },
     });
@@ -307,13 +344,16 @@ export async function curriculumRoutes(app: FastifyInstance) {
 
   // GET /api/curriculum/path?subjects=Mathematics,Physics — ordered path
   app.get('/api/curriculum/path', auth, async (request: FastifyRequest, reply: FastifyReply) => {
-    const { subjects } = request.query as { subjects?: string };
-    const list = subjects ? subjects.split(',').map((s) => s.trim()).filter(Boolean) : DATA.focusSubjects;
-    const nodes = topologicalNodes(list);
+    const { subjects, exam: examQuery } = request.query as { subjects?: string; exam?: string };
+    const exam = normalizeExam(examQuery);
+    const list = subjects ? subjects.split(',').map((s) => s.trim()).filter(Boolean)
+      : exam === 'WAEC' ? (DATA.exams.WAEC.subjects as string[]) : DATA.focusSubjects;
+    const nodes = topologicalNodes(list, exam);
     return reply.send({
       success: true,
       data: {
-        subjects: list.map(resolveSubjectName),
+        exam,
+        subjects: list.map((x) => resolveSubjectName(x, exam)),
         count: nodes.length,
         path: nodes.map((n) => ({
           conceptId: n.id, concept: n.name, subject: n.subject, topic: n.topic,
@@ -325,8 +365,8 @@ export async function curriculumRoutes(app: FastifyInstance) {
 
   // POST /api/curriculum/path { records, subjects } — next concept
   app.post('/api/curriculum/path', auth, async (request: FastifyRequest, reply: FastifyReply) => {
-    const body = (request.body || {}) as { records?: PathRecord[]; subjects?: string[] };
-    const next = serverNextConcept(body.records || [], body.subjects);
+    const body = (request.body || {}) as { records?: PathRecord[]; subjects?: string[]; exam?: string };
+    const next = serverNextConcept(body.records || [], body.subjects, body.exam);
     return reply.send({ success: true, data: next });
   });
 
@@ -339,8 +379,9 @@ export async function curriculumRoutes(app: FastifyInstance) {
         version: DATA.version,
         exams: Object.keys(DATA.exams),
         supportedExams: Object.values(DATA.exams).filter((e) => e.supported).map((e) => e.code),
-        conceptCount: DATA.stats.total,
-        focusConceptCount: DATA.stats.focusTotal,
+        conceptCount: statsOf('JAMB').total,
+        waecConceptCount: statsOf('WAEC').total,
+        focusConceptCount: statsOf('JAMB').focusTotal,
       },
     });
   });

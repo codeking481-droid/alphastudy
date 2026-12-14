@@ -87,7 +87,11 @@ describe('seed selection', () => {
     expect(maths.every((q: any) => q.subject === 'Mathematics')).toBe(true);
     const english = selectSeedQuestions({ subject: 'English' });
     expect(english.every((q: any) => q.subject === 'Use of English')).toBe(true);
-    expect(selectSeedQuestions({ subject: 'Biology' })).toEqual([]);
+    expect(selectSeedQuestions({ subject: 'Biology' }).length).toBeGreaterThanOrEqual(30);
+    expect(selectSeedQuestions({ subject: 'Economics' }).length).toBeGreaterThanOrEqual(30);
+    // WAEC-only gap items never leak into JAMB selection.
+    expect(selectSeedQuestions({ subject: 'Use of English', exam: 'JAMB', concept: 'Letter writing (formal & informal)' })).toEqual([]);
+    expect(selectSeedQuestions({ subject: 'Use of English', exam: 'WAEC', concept: 'Letter writing (formal & informal)' }).length).toBeGreaterThan(0);
     expect(selectSeedQuestions({ subject: 'Physics', concept: 'Astrophysics' })).toEqual([]);
   });
 
