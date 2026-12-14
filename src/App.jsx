@@ -24,7 +24,7 @@ const AuthenticatedApp = () => {
   if (isLoading) {
     return (
       <div className="fixed inset-0 flex flex-col items-center justify-center gap-3 bg-background"><div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-primary text-xl font-extrabold text-white shadow-lift">α</div>
-        <div className="w-8 h-8 border-4 border-indigo-100 border-t-primary rounded-full animate-spin"></div>
+        <div className="w-8 h-8 border-4 border-white/10 border-t-primary rounded-full animate-spin"></div>
       </div>
     );
   }

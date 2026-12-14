@@ -67,3 +67,7 @@ declare module "canvas-confetti" {
   const confetti: (options?: ConfettiOptions) => Promise<null> | null;
   export default confetti;
 }
+
+// Build id injected by vite.config.js (define) — compared against
+// /version.json at runtime to evict stale bundles. See lib/appUpdate.js.
+declare const __APP_VERSION__: string;

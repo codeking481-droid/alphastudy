@@ -11,9 +11,10 @@ import Diagnosis from "@/components/game/Diagnosis";
 import { loadProfile, saveProfile } from "@/components/game/shared";
 
 // Public landing (logged-out root): the game entry itself.
-// Welcome → Onboarding → Diagnostic → Diagnosis can precede login;
-// an account is required before the roadmap/progress is saved to the
-// student. The profile lives in localStorage, so it survives auth.
+// The Welcome breakthrough card is the hero: "Yes, let's start" goes
+// straight to /register (account first, so progress is saved from
+// step one), with Log in as the secondary path. A saved local
+// profile/diagnosis (localStorage) still resumes where it left off.
 // Honest copy below: no fake testimonials, no guaranteed scores.
 const FEATURES = [
   { icon: BookOpenCheck, title: "Real JAMB past questions", text: "2017–2025 questions labelled by year, with answers and teaching for every miss — not just an answer key." },
@@ -85,7 +86,7 @@ export default function Landing() {
               <p className="mb-5 inline-flex items-center gap-2 rounded-full border border-emerald-500/30 bg-emerald-600/10 px-4 py-1.5 text-sm font-bold text-emerald-300">
                 <Trophy className="h-4 w-4" aria-hidden="true" /> Free WAEC &amp; JAMB preparation · No payment
               </p>
-              <Welcome onStart={() => setScreen("onboarding")} onLogin={() => navigate("/login")} />
+              <Welcome onStart={() => navigate("/register")} onLogin={() => navigate("/login")} />
               <p className="mt-5 flex items-center justify-center gap-2 text-center text-sm text-gray-400">
                 <ShieldCheck className="h-4 w-4 shrink-0 text-emerald-400" aria-hidden="true" />
                 Honest scores always. We will never promise you a grade — we give you the system to earn it.

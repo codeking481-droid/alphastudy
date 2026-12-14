@@ -32,15 +32,15 @@ export default function ForgotPassword() {
       title="Reset password"
       subtitle="Request a password reset"
       footer={
-        <Link to="/login" className="text-primary font-medium hover:underline">
+        <Link to="/login" className="font-bold text-emerald-400 underline-offset-2 hover:underline">
           <ArrowLeft className="w-3 h-3 inline mr-1" />Back to log in
         </Link>
       }
     >
       {sent ? (
-        <div className="text-sm text-foreground text-center space-y-3">
+        <div className="text-sm text-gray-700 text-center space-y-3">
           <p>Your reset request has been recorded.</p>
-          <p className="text-muted-foreground">
+          <p className="text-gray-400">
             Honest heads-up: Alpha Study doesn't send reset emails yet, so
             no email is coming. Contact the person who runs Alpha Study
             with the email you registered with — they can issue your reset
@@ -52,7 +52,7 @@ export default function ForgotPassword() {
           <div className="space-y-2">
             <Label htmlFor="email">Email address</Label>
             <div className="relative">
-              <Mail className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" aria-hidden="true" />
+              <Mail className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" aria-hidden="true" />
               <Input
                 id="email"
                 type="email"
@@ -66,7 +66,7 @@ export default function ForgotPassword() {
               />
             </div>
           </div>
-          <Button type="submit" className="w-full h-12 font-medium" disabled={loading}>
+          <Button type="submit" className="h-12 w-full rounded-2xl bg-game-gradient text-base font-bold text-white shadow-lift hover:opacity-95" disabled={loading}>
             {loading ? (
               <>
                 <Loader2 className="w-4 h-4 mr-2 animate-spin" />
@@ -76,7 +76,7 @@ export default function ForgotPassword() {
               "Request reset"
             )}
           </Button>
-          <p className="text-xs text-muted-foreground text-center">
+          <p className="text-xs text-gray-400 text-center">
             Reset emails aren't switched on yet — after requesting, contact
             the person who runs Alpha Study to get your reset link.
           </p>
