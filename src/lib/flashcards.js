@@ -232,7 +232,37 @@ export function dueQueue(cards, { now = new Date(), cap = DEFAULT_DAILY_CAP, sub
       String(a.card.id).localeCompare(String(b.card.id))
     )
     .map((x) => x.card);
-  return cap == null ? scored : scored.slice(0, Math.max(0, cap));
+  // Interleave NEW cards round-robin by subject so a capped daily deck
+  // surfaces every subject (incl. English vocab) instead of one subject's
+  // formula sheet crowding out the rest. Due reviews keep strict order.
+  const reviews = scored.filter((c) => c.srs?.reps);
+  const fresh = scored.filter((c) => !c.srs?.reps);
+  // Round-robin by subject WITHIN each priority band: weak-subject boosts
+  // still lead, equal-priority cards mix subjects instead of crowding out.
+  const bands = new Map();
+  for (const c of fresh) {
+    const band = c.priority || 0;
+    if (!bands.has(band)) bands.set(band, []);
+    bands.get(band).push(c);
+  }
+  const interleaved = [];
+  for (const band of [...bands.keys()].sort((a, b) => b - a)) {
+    const bySubject = new Map();
+    for (const c of bands.get(band)) {
+      const k = c.subject || 'General';
+      if (!bySubject.has(k)) bySubject.set(k, []);
+      bySubject.get(k).push(c);
+    }
+    let added = true;
+    while (added) {
+      added = false;
+      for (const queue of bySubject.values()) {
+        if (queue.length) { interleaved.push(queue.shift()); added = true; }
+      }
+    }
+  }
+  const ordered = [...reviews, ...interleaved];
+  return cap == null ? ordered : ordered.slice(0, Math.max(0, cap));
 }
 
 // ── Deck building ─────────────────────────────────────────────────────────
@@ -339,7 +369,7 @@ export function buildDeck({
     const weakness = subjectWeakness(records);
     for (const base of formulaFlashcards(subject)) {
       const card = createCard({ ...base, now });
-      let boost = base.source === "vocab" ? 2 : 4;
+      let boost = 4; // vocab equal footing: interleaving below mixes subjects
       const w = weakness.get(base.subject);
       if (w) {
         if (w.weakConcepts.has(normText(base.concept))) boost += 6;

@@ -158,7 +158,8 @@ test('buildDeck: mistakes first, deduped, subject filter, daily cap', () => {
 });
 
 test('buildDeck: formula and vocab cards included; weak subject boosted', () => {
-  const deck = buildDeck({ mistakes: [], records: [], now: NOW, dailyCap: 200 });
+  // Cap above the full sheet bank (275 cards incl. Gov/Geo/Agric) so vocab is not crowded out.
+  const deck = buildDeck({ mistakes: [], records: [], now: NOW, dailyCap: 300 });
   assert.ok(deck.some((c) => c.source === 'formula'));
   assert.ok(deck.some((c) => c.source === 'vocab'));
   assert.ok(deck.length >= 100, `expected full sheet deck, got ${deck.length}`);

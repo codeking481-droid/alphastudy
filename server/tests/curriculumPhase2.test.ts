@@ -92,7 +92,7 @@ describe('Curriculum integrity & counts', () => {
     expect(getConceptsForSubject('JAMB', 'Literature in English').length)
       .toBe(getConceptsForSubject('JAMB', 'Literature').length);
     expect(getSubjectsForExam('WAEC')).toEqual(
-      ['Use of English', 'Mathematics', 'Physics', 'Chemistry', 'Biology', 'Economics']);
+      ['Use of English', 'Mathematics', 'Physics', 'Chemistry', 'Biology', 'Economics', 'Government', 'Geography', 'Agricultural Science']);
     expect(getSubjectsForExam('NECO')).toEqual([]);
     expect(EXAMS.WAEC.supported).toBe(true);
     expect(EXAMS.WAEC.supportNote).toMatch(/No grade prediction/);
@@ -305,13 +305,13 @@ describe('Server curriculum sync & API', () => {
     });
     afterEach(async () => { await app.close(); });
 
-    it('exams endpoint reports WAEC supported with 6 subjects, NECO unsupported', async () => {
+    it('exams endpoint reports WAEC supported with 9 subjects, NECO unsupported', async () => {
       const res = await get('/api/curriculum/exams');
       expect(res.statusCode).toBe(200);
       const exams = JSON.parse(res.body).data;
       const waec = exams.find((e: any) => e.code === 'WAEC');
       expect(waec.supported).toBe(true);
-      expect(waec.subjects).toHaveLength(6);
+      expect(waec.subjects).toHaveLength(9);
       expect(waec.conceptCount).toBeGreaterThanOrEqual(470);
       const neco = exams.find((e: any) => e.code === 'NECO');
       expect(neco.supported).toBe(false);

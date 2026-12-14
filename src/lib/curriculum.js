@@ -30,12 +30,17 @@ import { ENGLISH_TOPICS } from './curriculum/english.js';
 import { BIOLOGY_TOPICS } from './curriculum/biology.js';
 import { ECONOMICS_TOPICS } from './curriculum/economics.js';
 import { WAEC_GAP_TOPICS } from './curriculum/waecGaps.js';
+import { GOVERNMENT_TOPICS } from './curriculum/government.js';
+import { GEOGRAPHY_TOPICS } from './curriculum/geography.js';
+import { AGRICULTURAL_SCIENCE_TOPICS } from './curriculum/agric.js';
 
 export const CURRICULUM_VERSION = 'waec-v1-2026-12-14';
 export const FOCUS_SUBJECTS = ['Use of English', 'Mathematics', 'Physics', 'Chemistry'];
 // Subjects with a full guided journey on both tracks.
-export const SUPPORTED_SUBJECTS = [...FOCUS_SUBJECTS, 'Biology', 'Economics'];
-export const WAEC_SUBJECTS = ['Use of English', 'Mathematics', 'Physics', 'Chemistry', 'Biology', 'Economics'];
+// Government + Geography are full journeys on both tracks; Agricultural
+// Science is WAEC-only in this build, so it is not in SUPPORTED_SUBJECTS.
+export const SUPPORTED_SUBJECTS = [...FOCUS_SUBJECTS, 'Biology', 'Economics', 'Government', 'Geography'];
+export const WAEC_SUBJECTS = ['Use of English', 'Mathematics', 'Physics', 'Chemistry', 'Biology', 'Economics', 'Government', 'Geography', 'Agricultural Science'];
 
 const GRADE_SCALE = [
   { grade: 'A1', minPercent: 75, description: 'Excellent' },
@@ -64,7 +69,7 @@ export const EXAMS = {
     // The first four are the fully-built focus subjects; the rest retain
     // coarse legacy skeletons. Other UTME subjects are NOT advertised
     // until they have real curriculum.
-    subjects: [...FOCUS_SUBJECTS, 'Biology', 'Economics', 'Government', 'Literature in English'],
+    subjects: [...FOCUS_SUBJECTS, 'Biology', 'Economics', 'Government', 'Geography', 'Literature in English'],
     focusSubjects: FOCUS_SUBJECTS,
     maxScore: 400,
     maxScorePerSubject: 100,
@@ -166,18 +171,6 @@ function legacyTopics(prefix, topics) {
 }
 
 const LEGACY_SUBJECTS = {
-  Government: legacyTopics('gov', [
-    ['Political Concepts', [
-      ['Basic political concepts', []],
-      ['Organs of government', ['Basic political concepts']],
-      ['Separation of powers', ['Organs of government']],
-    ]],
-    ['Nigerian Government', [
-      ['Constitutional development', ['Basic political concepts']],
-      ['Federalism in Nigeria', ['Constitutional development']],
-      ['Political parties & elections', ['Federalism in Nigeria']],
-    ]],
-  ]),
   // Canonical name matches EXAMS ('Literature in English'); the old
   // CURRICULUM key was 'Literature', so lookups silently returned []
   // (audit §2). resolveSubjectName maps the alias to this key.
@@ -204,6 +197,9 @@ const RAW_SUBJECTS = {
   'Use of English': [...ENGLISH_TOPICS, ...(WAEC_GAP_TOPICS['Use of English'] || [])],
   Biology: BIOLOGY_TOPICS,
   Economics: ECONOMICS_TOPICS,
+  Government: GOVERNMENT_TOPICS,
+  Geography: GEOGRAPHY_TOPICS,
+  'Agricultural Science': AGRICULTURAL_SCIENCE_TOPICS,
   ...LEGACY_SUBJECTS,
 };
 
@@ -308,6 +304,9 @@ export const SUBJECT_ALIASES = {
   Math: 'Mathematics',
   Econs: 'Economics',
   'General Mathematics': 'Mathematics',
+  Agric: 'Agricultural Science',
+  'Agricultural science': 'Agricultural Science',
+  Govt: 'Government',
 };
 
 /** Canonical subject name (resolves aliases like "Literature" / "English"). */

@@ -7,9 +7,9 @@ import PortalShell from "./PortalShell";
 import MathText from "./MathText";
 import HintLadder from "./HintLadder";
 import SocraticPanel from "./SocraticPanel";
-import { teachLesson, generateHintLadder } from "@/lib/alphaEngine";
+import { teachLesson, generateHintLadder, buildOfflineLesson } from "@/lib/alphaEngine";
 import { buildHintLadder } from "@/lib/teaching";
-import { getConceptByName, getPrerequisites, getDependents, getTopicForConcept } from "@/lib/curriculum";
+import { getConceptByName, getPrerequisites, getDependents } from "@/lib/curriculum";
 import { Button as ButtonBase } from "@/components/ui/button";
 
 const Button = /** @type {any} */ (ButtonBase);
@@ -49,30 +49,20 @@ function TeachCard({ kind, heading, body }) {
 }
 
 /**
- * Honest offline fallback when the AI lesson can't load: a map of where
- * this concept sits (topic, prerequisites, what it unlocks) built from
- * the local curriculum graph. It does NOT pretend to teach the concept,
- * and finishing it never marks the concept learned.
+ * Honest offline fallback when the AI lesson can't load/structure:
+ * the built-in offline lesson (analogy/example/trap/shortcut) plus a
+ * map of where this concept sits (prerequisites, what it unlocks)
+ * from the local curriculum graph. Finishing it never marks the
+ * concept learned (fallback flag).
  */
-function fallbackLesson(config = {}) {
+function withCurriculumMap(lesson, config = {}) {
   const exam = config.exam || "JAMB";
   const subject = config.subject;
   const concept = config.concept || "this topic";
   const node = subject ? getConceptByName(exam, subject, concept) : null;
-  const topic = subject ? getTopicForConcept(exam, subject, concept) : null;
   const prereqs = subject ? getPrerequisites(exam, subject, concept) : [];
   const dependents = node ? getDependents(exam, subject, concept) : [];
-  const sections = [
-    {
-      kind: "explanation",
-      heading: "Alpha AI couldn't be reached",
-      body:
-        `This is the offline map for **${concept}**${subject ? ` (${subject})` : ""}` +
-        `${topic ? `, in the topic "${topic.name}"` : ""} — not the full lesson. ` +
-        `Tap "Retry lesson" when your connection is back and Alpha will teach it properly. ` +
-        `Nothing here marks ${concept} as learned.`,
-    },
-  ];
+  const sections = [...(lesson.sections || [])];
   if (prereqs.length) {
     sections.push({
       kind: "compare",
@@ -101,7 +91,10 @@ function fallbackLesson(config = {}) {
             : "Foundation — it mainly matters because later topics stand on it.",
     });
   }
-  return { title: `${concept} — offline map`, sections, check_question: null, fallback: true };
+  return { ...lesson, sections, fallback: true };
+}
+function fallbackLesson(config = {}) {
+  return withCurriculumMap(buildOfflineLesson(config), config);
 }
 
 /** @param {{config?: any, onComplete?: any, onExit?: any}} props */
@@ -126,10 +119,16 @@ export default function LessonPortal({ config = {}, onComplete, onExit }) {
     setLesson(null);
     setStep(0);
     teachLesson(config)
-      .then((l) => { if (!cancelled) setLesson(l); })
+      .then((l) => {
+        if (cancelled) return;
+        if (l?.fallback) {
+          setErr("Alpha AI couldn't structure a live lesson, so you're seeing the built-in offline lesson.");
+          setLesson(withCurriculumMap(l, config));
+        } else setLesson(l);
+      })
       .catch(() => {
         if (!cancelled) {
-          setErr("Alpha AI couldn't be reached, so the full lesson didn't load.");
+          setErr("Alpha AI couldn't be reached, so you're seeing the built-in offline lesson.");
           setLesson(fallbackLesson(config));
         }
       });
@@ -277,7 +276,7 @@ export default function LessonPortal({ config = {}, onComplete, onExit }) {
         {err && (
           <div role="alert" className="mb-5 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900">
             <div className="font-medium mb-1">{err}</div>
-            <p className="mb-3">You're seeing the offline concept map instead. It won't mark this as learned.</p>
+            <p className="mb-3">It still teaches the concept, but finishing it won't mark this as learned — retry for the full AI lesson.</p>
             <div className="flex gap-2">
               <Button size="sm" onClick={() => setReloadKey((k) => k + 1)}>Retry lesson</Button>
               <Button size="sm" variant="outline" onClick={finishAborted}>Back to Alpha</Button>
