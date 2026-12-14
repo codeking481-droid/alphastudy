@@ -221,3 +221,15 @@ export async function authMiddleware(request: FastifyRequest, reply: FastifyRepl
     return reply.status(401).send({ success: false, error: 'Invalid or expired token' });
   }
 }
+
+// Admin gate for shared-content/system operations (e.g. ALOC sync into the
+// shared question bank). Runs after authMiddleware; role comes from the
+// signed JWT, so promoting a user in the DB takes effect at next login.
+export async function adminMiddleware(request: FastifyRequest, reply: FastifyReply) {
+  if ((request as any).user?.role !== 'admin') {
+    return reply.status(403).send({
+      success: false,
+      error: 'Admin access required for this operation',
+    });
+  }
+}

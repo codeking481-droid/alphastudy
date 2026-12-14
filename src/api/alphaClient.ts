@@ -6,7 +6,10 @@ function getToken() {
 
 async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
   const url = `${API_BASE}${path}`;
-  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+  // Only declare JSON when a body is actually sent: Fastify rejects
+  // 'Content-Type: application/json' with an empty body (400), which
+  // broke every DELETE from this client.
+  const headers: Record<string, string> = body ? { 'Content-Type': 'application/json' } : {};
   const token = getToken();
   if (token) headers['Authorization'] = `Bearer ${token}`;
 
@@ -108,12 +111,23 @@ export const db = {
     ReasoningTranscript: new EntityClient('reasoning-transcripts'),
   },
   llm: {
-    async invoke(prompt: string, response_json_schema?: any) {
-      return request<any>('POST', '/api/llm/invoke', { prompt, response_json_schema });
+    // Auth header is attached by request() — the server requires it.
+    // Accepts invoke(prompt, schema) or invoke({ messages, prompt, response_json_schema, temperature, max_tokens }).
+    async invoke(
+      promptOrOpts:
+        | string
+        | { messages?: any[]; prompt?: string; response_json_schema?: any; temperature?: number; max_tokens?: number },
+      response_json_schema?: any
+    ) {
+      const body =
+        typeof promptOrOpts === 'string'
+          ? { prompt: promptOrOpts, response_json_schema }
+          : promptOrOpts;
+      return request<any>('POST', '/api/llm/invoke', body);
     },
   },
   aloc: {
-    async questions(params: { subject?: string; examType?: string; year?: string; limit?: number }) {
+    async questions(params: { subject?: string; examType?: string; year?: string; limit?: number; search?: string; concept?: string }) {
       const qs = new URLSearchParams();
       for (const [k, v] of Object.entries(params)) {
         if (v !== undefined) qs.set(k, String(v));

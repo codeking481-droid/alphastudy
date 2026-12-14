@@ -1,11 +1,26 @@
 import React, { useState, useEffect, useRef, useCallback } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { Clock, ChevronRight, Flag, Play, Mic, MicOff, CheckCircle2, AlertTriangle, RotateCcw } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { Progress } from "@/components/ui/progress";
-import { Badge } from "@/components/ui/badge";
+import { Button as ButtonBase } from "@/components/ui/button";
+
+const Button = /** @type {any} */ (ButtonBase);
+const Progress = /** @type {any} */ (ProgressBase);
+const Badge = /** @type {any} */ (BadgeBase);
+import { Progress as ProgressBase } from "@/components/ui/progress";
+import { Badge as BadgeBase } from "@/components/ui/badge";
 import { fetchQuestions } from "@/lib/questions";
-import { scoreAttempt } from "@/lib/assessment";
+import MathText from "./MathText";
+import HintLadder from "./HintLadder";
+import SocraticPanel from "./SocraticPanel";
+import EnglishContext from "./EnglishContext";
+import {
+  buildHintLadder,
+  gradeQuestionSet,
+  summarizeAssistance,
+  flattenEnglishSet,
+  isTutorMode,
+} from "@/lib/teaching";
+import { generateHintLadder } from "@/lib/alphaEngine";
 import { shouldAskReasoning } from "@/lib/reasoning";
 import { getRecognition } from "@/lib/voice";
 
@@ -190,24 +205,40 @@ function VoiceReasoning({ onTranscript, disabled }) {
 export default function QuestionRunner({ config, onComplete }) {
   const {
     concept, subject, exam,
-    question_count = 8,
+    question_count: configuredCount,
+    count: countAlias,
     duration_minutes,
+    duration_seconds,
     difficulty,
     assessmentMode = 'practice',
     title,
+    paceLabel = null,
+    paceSecondsPerQuestion = null,
+    isExamPace = false,
+    seenQuestions = [],
     studentHistory = [],
     conceptMasteryLevel = null,
     previousRecords = {},
     examEnvironment = null,
+    tutorEnabled: tutorEnabledConfig,
+    questions: injectedQuestions = null,
   } = config;
-
-  const timed = !!duration_minutes;
+  const question_count = configuredCount || countAlias || 8;
+  // PortalRouter sets duration_seconds at real pace (~40s/question for
+  // timed exam/quiz sets); duration_minutes remains as a legacy fallback.
+  const totalSeconds = duration_seconds || (duration_minutes ? Math.round(duration_minutes * 60) : 0);
+  const timed = totalSeconds > 0;
+  const strictMode = assessmentMode === 'exam' || assessmentMode === 'mastery_check';
+  // Tutoring (hint ladder, Socratic checks, immediate feedback) exists ONLY
+  // in practice-like modes. Exam/mastery/quiz/diagnostic stay strict.
+  const tutorEnabled = !strictMode && (tutorEnabledConfig ?? isTutorMode(assessmentMode));
   const [questions, setQuestions] = useState(null);
   const [phase, setPhase] = useState("ready");
   const [idx, setIdx] = useState(0);
   const [answers, setAnswers] = useState({});
   const answersRef = useRef({});
-  const [timeLeft, setTimeLeft] = useState((duration_minutes || 0) * 60);
+  const [timeLeft, setTimeLeft] = useState(totalSeconds);
+  const [questionMeta, setQuestionMeta] = useState(null);
   const [error, setError] = useState(null);
   const [confidence, setConfidence] = useState(null);
   const doneRef = useRef(false);
@@ -223,6 +254,14 @@ export default function QuestionRunner({ config, onComplete }) {
   const reasoningData = useRef({}); // { [questionIndex]: { transcript, category, required } }
   const [reasoningPhase, setReasoningPhase] = useState(false); // true when showing reasoning input
 
+  // Tutor state (practice-like modes only): hint levels, AI-upgraded
+  // ladders, per-question check outcome, and the assistance ledger that
+  // travels in the completion payload (hint-assisted != independent).
+  const [hintLevelByIdx, setHintLevelByIdx] = useState({});
+  const [ladderByIdx, setLadderByIdx] = useState({});
+  const [checkStateByIdx, setCheckStateByIdx] = useState({}); // idx -> 'correct'|'wrong'|'revealed'
+  const assistanceRef = useRef({}); // idx -> { hintLevel, retries, revealed }
+
   const submit = useCallback(
     (ans) => {
       if (doneRef.current || !questions) return;
@@ -230,12 +269,28 @@ export default function QuestionRunner({ config, onComplete }) {
       if (qEnteredAt.current)
         perTimes.current[idx] = (perTimes.current[idx] || 0) + (Date.now() - qEnteredAt.current) / 1000;
       const arr = questions.map((_, i) => ans[i]);
-      const result = scoreAttempt(questions, arr);
+      const result = gradeQuestionSet(questions, arr);
+      // Honest assistance accounting: hint/retry/reveal-assisted correct
+      // answers are learning, not independent mastery evidence.
+      const assistance = summarizeAssistance(questions, arr, assistanceRef.current);
+      result.hint_usage = assistance;
+      result.hint_assisted_count = assistance.hint_assisted_count;
+      result.hint_assisted_correct = assistance.hint_assisted_correct;
+      result.assisted_correct = assistance.assisted_correct;
+      result.independent_correct = assistance.independent_correct;
+      result.independent_total = assistance.independent_total;
+      result.independent_score = assistance.independent_score;
       result.perQuestionTimes = perTimes.current.slice(0, questions.length);
       result.totalTime = startedAt.current ? (Date.now() - startedAt.current) / 1000 : 0;
       result.startedAt = startedAt.current ? new Date(startedAt.current).toISOString() : null;
       result.question_ids = questions.map((q) => q.id).filter(Boolean);
       result.confidence = confidence;
+      // Honest set size: a short set is labelled, never passed off as full.
+      result.requested_count = questionMeta?.requested ?? question_count;
+      result.delivered_count = questions.length;
+      result.shortfall = questionMeta ? questionMeta.shortfall : questions.length < question_count;
+      result.pace_seconds_per_question = paceSecondsPerQuestion;
+      result.is_exam_pace = isExamPace;
 
       // Attach reasoning data
       result.reasoningData = reasoningData.current;
@@ -244,13 +299,29 @@ export default function QuestionRunner({ config, onComplete }) {
 
       onComplete(result);
     },
-    [questions, onComplete, idx, confidence, assessmentMode]
+    [questions, onComplete, idx, confidence, assessmentMode, questionMeta, question_count, paceSecondsPerQuestion, isExamPace]
   );
 
   useEffect(() => {
     (async () => {
       try {
-        const qs = await fetchQuestions({ concept, difficulty, count: question_count, exam, subject });
+        // Caller-supplied set (e.g. an English passage/cloze set): validate
+        // + flatten locally, never render unvalidated items.
+        if (Array.isArray(injectedQuestions) && injectedQuestions.length) {
+          const qs = flattenEnglishSet(injectedQuestions, { concept, subject, exam, difficulty });
+          if (!qs.length) {
+            setError(`No valid questions are available for "${concept}" yet. Ask Alpha to teach it first, or try another topic.`);
+            return;
+          }
+          setQuestionMeta({ requested: question_count, delivered: qs.length, shortfall: qs.length < question_count });
+          setQuestions(qs);
+          return;
+        }
+        const qs = await fetchQuestions({
+          concept, difficulty, count: question_count, exam, subject,
+          exclude: seenQuestions,
+        });
+        setQuestionMeta(/** @type {any} */ (qs).meta || null);
         if (!qs.length) {
           setError(`No questions are available for "${concept}" yet. Ask Alpha to teach it first, or try another topic.`);
           return;
@@ -281,14 +352,24 @@ export default function QuestionRunner({ config, onComplete }) {
   };
 
   const checkReasoningNeeded = (questionIndex) => {
-    if (!questions) return;
+    if (!questions || strictMode) { setReasoningRequired(false); setReasoningPhase(false); return; }
     const q = questions[questionIndex];
     const fastAnswer = perTimes.current[questionIndex] != null && perTimes.current[questionIndex] < 5;
     const changedCount = answerChangeCountsRef.current[questionIndex] || 0;
 
+    // Previous answers in the shape the reasoning engine reads
+    // ({ selected, correct }) — passing the transcript map here meant the
+    // consecutive-correct trigger never saw a correct answer and never fired.
+    const previousAnswers = {};
+    for (let i = 0; i < questionIndex; i++) {
+      const selected = answersRef.current[i];
+      if (selected !== undefined && questions[i]) {
+        previousAnswers[i] = { selected, correct: selected === questions[i].correct_index };
+      }
+    }
     const decision = shouldAskReasoning(q, questionIndex, {
       assessmentMode,
-      previousAnswers: reasoningData.current,
+      previousAnswers,
       questionCount: questions.length,
       studentHistory,
       suspiciousFastAnswer: fastAnswer,
@@ -313,7 +394,61 @@ export default function QuestionRunner({ config, onComplete }) {
     checkReasoningNeeded(i);
   };
 
+  const recordAssistance = (index, patch) => {
+    const prev = assistanceRef.current[index] || { hintLevel: 0, retries: 0, revealed: false };
+    assistanceRef.current[index] = { ...prev, ...patch };
+  };
+
+  const revealHint = (level) => {
+    if (!tutorEnabled) return;
+    const index = idx;
+    setHintLevelByIdx((h) => ({ ...h, [index]: Math.max(h[index] || 0, level) }));
+    recordAssistance(index, {
+      hintLevel: Math.max(assistanceRef.current[index]?.hintLevel || 0, level),
+      revealed: level >= 4 || assistanceRef.current[index]?.revealed || false,
+    });
+    if (level >= 4) setCheckStateByIdx((c) => ({ ...c, [index]: 'revealed' }));
+    // First hint: ask Alpha for a smarter ladder in the background. The
+    // deterministic ladder shows instantly; AI only replaces unshown levels
+    // (and falls back silently with no key — never blocks the student).
+    if (level === 1 && !ladderByIdx[index]) {
+      generateHintLadder(questions[index], { concept, subject, exam })
+        .then((aiLadder) => {
+          setLadderByIdx((prev) => {
+            if (prev[index]) return prev;
+            const shownLevel = assistanceRef.current[index]?.hintLevel || 1;
+            const deterministic = buildHintLadder(questions[index]);
+            return {
+              ...prev,
+              [index]: aiLadder.map((hint, i) =>
+                hint.level <= shownLevel ? deterministic[i] : hint
+              ),
+            };
+          });
+        })
+        .catch(() => {});
+    }
+  };
+
+  const checkAnswer = () => {
+    if (!tutorEnabled || answers[idx] === undefined) return;
+    const correct = answers[idx] === questions[idx].correct_index;
+    setCheckStateByIdx((c) => ({ ...c, [idx]: correct ? 'correct' : 'wrong' }));
+  };
+
+  const retryAfterWrong = () => {
+    recordAssistance(idx, { retries: (assistanceRef.current[idx]?.retries || 0) + 1 });
+    setCheckStateByIdx((c) => {
+      const next = { ...c };
+      delete next[idx];
+      return next;
+    });
+  };
+
   const choose = (i) => {
+    // In tutor mode a checked answer is locked until retry/reveal, so the
+    // Socratic flow (not option-hopping) does the teaching.
+    if (tutorEnabled && checkStateByIdx[idx]) return;
     // Track answer changes
     if (answers[idx] !== undefined && answers[idx] !== i) {
       answerChangeCountsRef.current[idx] = (answerChangeCountsRef.current[idx] || 0) + 1;
@@ -396,12 +531,26 @@ export default function QuestionRunner({ config, onComplete }) {
         <div className="text-xl font-semibold mb-5">{concept}</div>
         <div className="flex justify-center gap-3 mb-6">
           <Stat label="Questions" value={questions.length} />
-          {timed ? <Stat label="Time limit" value={`${duration_minutes} min`} /> : <Stat label="Mode" value="Untimed" />}
+          {timed ? <Stat label="Time limit" value={formatDuration(totalSeconds)} /> : <Stat label="Mode" value="Untimed" />}
+          {paceSecondsPerQuestion ? (
+            <Stat label="Pace" value={`~${paceSecondsPerQuestion}s/question`} />
+          ) : null}
         </div>
+        {questionMeta?.shortfall && (
+          <p className="text-sm text-amber-600 mb-4">
+            Only {questionMeta.delivered} of {questionMeta.requested} questions are available for
+            this topic right now — this is a short set, not a full {strictMode ? "paper" : "set"}.
+          </p>
+        )}
+        {paceLabel && <p className="text-xs text-muted-foreground mb-3">{paceLabel}</p>}
         <p className="text-sm text-muted-foreground mb-6">
           {timed
-            ? "The timer starts when you press Start. When time is up the assessment ends automatically — no extensions, no hints."
-            : "Take your time. Alpha will still grade every answer honestly."}
+            ? strictMode
+              ? "The timer starts when you press Start. When time is up the assessment ends automatically — no extensions, no hints."
+              : "The timer starts when you press Start and ends the set automatically when it runs out."
+            : tutorEnabled
+              ? "Practice mode: use the hint ladder when stuck, check answers as you go, and Alpha will question you Socratically when you miss. Hint-assisted answers count as learning, not unaided mastery."
+              : "Take your time. Alpha will still grade every answer honestly."}
         </p>
         {timed && (
           <div className="mb-6">
@@ -457,11 +606,15 @@ export default function QuestionRunner({ config, onComplete }) {
           {/* Question header */}
           <div className="text-xs text-muted-foreground mb-1 capitalize">
             Question {idx + 1} · {q.provenance ? q.provenance.replace(/_/g, " ") : "practice"}
+            {q.format && q.format !== "standard" ? ` · ${q.format}` : ""}
           </div>
           {q.source_label && <div className="text-[10px] text-amber-600 mb-2">⚠ {q.source_label}</div>}
 
-          {/* Question text */}
-          <div className="text-base font-medium mb-4">{q.question_text}</div>
+          {/* English format context: passage / cloze / novel / register */}
+          <EnglishContext question={q} />
+
+          {/* Question text (KaTeX maths aware) */}
+          <MathText text={q.question_text} className="text-base font-medium mb-4 block" as="div" />
 
           {/* Answer choices */}
           <div className="space-y-2">
@@ -471,16 +624,73 @@ export default function QuestionRunner({ config, onComplete }) {
                 onClick={() => choose(i)}
                 disabled={showReasoningInput || hasReasoning}
                 className={`w-full text-left px-4 py-3 rounded-xl border text-sm transition ${
-                  answers[idx] === i
-                    ? "border-indigo-500 bg-indigo-50"
-                    : "hover:border-indigo-300 bg-card"
+                  tutorEnabled && checkStateByIdx[idx] && i === q.correct_index && checkStateByIdx[idx] !== "wrong"
+                    ? "border-emerald-500 bg-emerald-50"
+                    : tutorEnabled && checkStateByIdx[idx] === "wrong" && answers[idx] === i
+                      ? "border-rose-500 bg-rose-50"
+                      : answers[idx] === i
+                        ? "border-indigo-500 bg-indigo-50"
+                        : "hover:border-indigo-300 bg-card"
                 } ${showReasoningInput || hasReasoning ? "opacity-70 cursor-not-allowed" : ""}`}
               >
                 <span className="font-mono mr-2 text-muted-foreground">{String.fromCharCode(65 + i)}.</span>
-                {opt}
+                <MathText text={opt} />
               </button>
             ))}
           </div>
+
+          {/* Tutor layer — practice-like modes only, never in exam/mastery */}
+          {tutorEnabled && (
+            <div>
+              {!checkStateByIdx[idx] && (
+                <>
+                  <HintLadder
+                    ladder={ladderByIdx[idx] || buildHintLadder(q)}
+                    level={hintLevelByIdx[idx] || 0}
+                    onReveal={revealHint}
+                  />
+                  <Button
+                    className="mt-4"
+                    disabled={answers[idx] === undefined}
+                    onClick={checkAnswer}
+                  >
+                    Check answer
+                  </Button>
+                </>
+              )}
+
+              {checkStateByIdx[idx] === "correct" && (
+                <div className="mt-4 rounded-xl border border-emerald-300 bg-emerald-50 px-4 py-3 text-sm">
+                  <div className="flex items-center gap-2 font-medium text-emerald-800 mb-1">
+                    <CheckCircle2 className="w-4 h-4" />
+                    Correct{assistanceRef.current[idx]?.hintLevel || assistanceRef.current[idx]?.retries
+                      ? " — with assistance. Alpha will retest this unaided later."
+                      : " — unaided. That's real evidence."}
+                  </div>
+                  <MathText text={q.explanation} className="leading-relaxed whitespace-pre-line block" as="div" />
+                </div>
+              )}
+
+              {checkStateByIdx[idx] === "wrong" && (
+                <SocraticPanel
+                  question={q}
+                  chosenIndex={answers[idx]}
+                  config={{ concept, subject, exam }}
+                  onRetry={retryAfterWrong}
+                  onReveal={() => revealHint(4)}
+                />
+              )}
+
+              {checkStateByIdx[idx] === "revealed" && (
+                <HintLadder
+                  ladder={ladderByIdx[idx] || buildHintLadder(q)}
+                  level={4}
+                  onReveal={revealHint}
+                  disabled
+                />
+              )}
+            </div>
+          )}
 
           {/* Reasoning checkpoint */}
           {showReasoningInput && (
@@ -537,6 +747,13 @@ export default function QuestionRunner({ config, onComplete }) {
 // ============================================================================
 // HELPERS
 // ============================================================================
+
+function formatDuration(totalSeconds) {
+  const m = Math.floor(totalSeconds / 60);
+  const sec = totalSeconds % 60;
+  if (!sec) return `${m} min`;
+  return `${m}:${String(sec).padStart(2, "0")} min`;
+}
 
 function getModeLabel(mode) {
   const labels = {

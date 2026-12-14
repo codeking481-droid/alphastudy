@@ -1,9 +1,4 @@
 import pg from 'pg';
-import fs from 'fs';
-import path from 'path';
-import { fileURLToPath } from 'url';
-
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 /**
  * Auto-migration: creates all tables on first boot.
@@ -12,6 +7,31 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
  * Accepts either a Postgres connection string or a PGlite instance
  * (embedded mode).
  */
+/**
+ * Additive, idempotent column migrations for databases that already exist.
+ * Safe on every boot (IF NOT EXISTS; backfill only touches rows still at
+ * the default). Works identically on Postgres and PGlite.
+ *
+ * learning_records session/timed evidence columns: previously cache-only
+ * in the browser. Backfill is honest about what is knowable: `sessions`
+ * gets a lower bound (the streak, or 1 when questions were attempted);
+ * timed/weighted counters start at 0 because past timed performance was
+ * never recorded server-side and must not be invented. Clients merge any
+ * richer local cache evidence upward on their next recorded session
+ * (learning.js reconcile + toApiPayload).
+ */
+export const ADDITIVE_MIGRATIONS_SQL = `
+  ALTER TABLE "learning_records" ADD COLUMN IF NOT EXISTS "sessions" integer DEFAULT 0 NOT NULL;
+  ALTER TABLE "learning_records" ADD COLUMN IF NOT EXISTS "timed_questions" integer DEFAULT 0 NOT NULL;
+  ALTER TABLE "learning_records" ADD COLUMN IF NOT EXISTS "timed_correct" integer DEFAULT 0 NOT NULL;
+  ALTER TABLE "learning_records" ADD COLUMN IF NOT EXISTS "weighted_questions" real DEFAULT 0 NOT NULL;
+  ALTER TABLE "learning_records" ADD COLUMN IF NOT EXISTS "weighted_correct" real DEFAULT 0 NOT NULL;
+  ALTER TABLE "learning_records" ADD COLUMN IF NOT EXISTS "pattern_clean_counts" jsonb DEFAULT '{}'::jsonb;
+  UPDATE "learning_records"
+     SET "sessions" = GREATEST("streak", CASE WHEN "attempts" > 0 THEN 1 ELSE 0 END)
+   WHERE "sessions" = 0;
+`;
+
 export async function autoMigrate(target: string | import('@electric-sql/pglite').PGlite): Promise<void> {
   console.log('🔄 Running auto-migration...');
 
@@ -30,7 +50,11 @@ export async function autoMigrate(target: string | import('@electric-sql/pglite'
     `);
 
     if (check.rows[0]?.exists) {
-      console.log('✅ Tables already exist, skipping auto-migration');
+      // Existing database: still apply additive column migrations.
+      // (Previously this returned early, so new columns could never reach
+      // a database that already had tables.)
+      await runSql(ADDITIVE_MIGRATIONS_SQL);
+      console.log('✅ Tables already exist, additive migrations applied');
       return;
     }
 
@@ -121,6 +145,12 @@ export async function autoMigrate(target: string | import('@electric-sql/pglite'
         "last_score" real DEFAULT 0 NOT NULL,
         "mastery_score" real DEFAULT 0 NOT NULL,
         "streak" integer DEFAULT 0 NOT NULL,
+        "sessions" integer DEFAULT 0 NOT NULL,
+        "timed_questions" integer DEFAULT 0 NOT NULL,
+        "timed_correct" integer DEFAULT 0 NOT NULL,
+        "weighted_questions" real DEFAULT 0 NOT NULL,
+        "weighted_correct" real DEFAULT 0 NOT NULL,
+        "pattern_clean_counts" jsonb DEFAULT '{}'::jsonb,
         "last_reviewed" timestamp with time zone,
         "next_review" timestamp with time zone,
         "preferred_style" varchar(255),
@@ -273,6 +303,7 @@ export async function autoMigrate(target: string | import('@electric-sql/pglite'
       EXCEPTION WHEN duplicate_object THEN null; END $$;
     `);
 
+    await runSql(ADDITIVE_MIGRATIONS_SQL);
     console.log('✅ Auto-migration completed successfully');
   } catch (error) {
     console.error('❌ Auto-migration failed:', error);

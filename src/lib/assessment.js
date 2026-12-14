@@ -22,18 +22,20 @@ export function scoreAttempt(questions, answers) {
   };
 }
 
-export function inferPattern(mistake) {
-  const q = mistake.question || {};
-  const text = (q.question_text || "").toLowerCase();
-  const opts = q.options || [];
-  const student = mistake.student;
-  const correct = mistake.correct;
-  if (typeof student === "number" && typeof correct === "number" && opts[student] && opts[correct]) {
-    const sa = String(opts[student]).replace(/[-+]/g, "").trim();
-    const ca = String(opts[correct]).replace(/[-+]/g, "").trim();
-    if (sa && ca && sa === ca) return "sign_error";
-  }
-  if (/formula|equation|derive|express|solve/.test(text)) return "formula_confusion";
-  if (/\b(not|except|never|always|least)\b/.test(text)) return "misreading";
-  return "concept_confusion";
+export { inferPattern } from './report.js';
+// UTME scoring: each subject is /100, the four subjects total /400 —
+// regardless of question count (English 60, other subjects 40).
+export function utmeSubjectScore(correct, total) {
+  if (!total) return 0;
+  return Math.round((correct / total) * 1000) / 10; // one decimal, e.g. 99.5
+}
+
+export function utmeTotalScore(subjectScores = []) {
+  const scores = subjectScores.filter((s) => typeof s === "number");
+  return {
+    total: Math.round(scores.reduce((sum, s) => sum + s, 0) * 10) / 10,
+    maxTotal: 400,
+    subjectsCounted: scores.length,
+    complete: scores.length >= 4,
+  };
 }

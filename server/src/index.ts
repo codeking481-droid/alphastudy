@@ -58,24 +58,38 @@ async function buildServer() {
   await app.register(alocRoutes);
   await app.register(curriculumRoutes);
 
-  // Entity routes (all user-scoped)
-  const entityRoutes: Array<{ path: string; name: string; service: EntityService; userScoped: boolean }> = [
+  // Entity routes. Private user-owned records are user-scoped (another
+  // user's record 404s on get/update/delete — IDOR protection). Question and
+  // Concept are shared/global content (synced past questions, curriculum
+  // nodes) with no owner: readable by any authenticated user, but writes
+  // are admin-only (writeAccess) so no student can poison the shared bank.
+  // ALOC sync and seed tooling write server-side directly to the DB and
+  // are not affected. User is self-owned (ownerField 'id'); entity-API
+  // creation is admin-only because registration is the public create path,
+  // and role/password fields are never client-writable (routes/entity.ts).
+  const entityRoutes: Array<{
+    path: string; name: string; service: EntityService; userScoped: boolean;
+    ownerField?: string; writeAccess?: 'authenticated' | 'admin';
+    createAccess?: 'authenticated' | 'admin';
+  }> = [
     { path: '/api/entities/conversation-messages', name: 'ConversationMessage', service: new EntityService(conversationMessages), userScoped: true },
     { path: '/api/entities/learning-records', name: 'LearningRecord', service: new EntityService(learningRecords), userScoped: true },
     { path: '/api/entities/mistakes', name: 'Mistake', service: new EntityService(mistakes), userScoped: true },
     { path: '/api/entities/missions', name: 'Mission', service: new EntityService(missions), userScoped: true },
     { path: '/api/entities/notes', name: 'Note', service: new EntityService(notes), userScoped: true },
-    { path: '/api/entities/questions', name: 'Question', service: new EntityService(questions), userScoped: false },
+    { path: '/api/entities/questions', name: 'Question', service: new EntityService(questions), userScoped: false, writeAccess: 'admin' },
     { path: '/api/entities/portal-sessions', name: 'PortalSession', service: new EntityService(portalSessions), userScoped: true },
-    { path: '/api/entities/concepts', name: 'Concept', service: new EntityService(concepts), userScoped: false },
-    { path: '/api/entities/users', name: 'User', service: new EntityService(users), userScoped: false },
+    { path: '/api/entities/concepts', name: 'Concept', service: new EntityService(concepts), userScoped: false, writeAccess: 'admin' },
+    { path: '/api/entities/users', name: 'User', service: new EntityService(users), userScoped: true, ownerField: 'id', createAccess: 'admin' },
     { path: '/api/entities/reasoning-transcripts', name: 'ReasoningTranscript', service: new EntityService(reasoningTranscripts), userScoped: true },
   ];
 
   for (const route of entityRoutes) {
     await app.register(async (instance) => {
       await registerEntityRoutes(instance, {
-        basePath: '', entityName: route.name, service: route.service, userScoped: route.userScoped,
+        basePath: '', entityName: route.name, service: route.service,
+        userScoped: route.userScoped, ownerField: route.ownerField,
+        writeAccess: route.writeAccess, createAccess: route.createAccess,
       });
     }, { prefix: route.path });
   }

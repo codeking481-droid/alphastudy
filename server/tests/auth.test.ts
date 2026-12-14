@@ -6,26 +6,6 @@ import jwt from 'jsonwebtoken';
 // Mock dependencies before importing the route handler
 // ---------------------------------------------------------------------------
 
-// Drizzle chainable query builder mock
-function createQueryChain(result: any[]) {
-  const chain: any = {
-    where: vi.fn().mockReturnThis(),
-    limit: vi.fn().mockResolvedValue(result),
-    orderBy: vi.fn().mockReturnThis(),
-  };
-  return chain;
-}
-
-const mockSelectResult: any[] = [];
-const mockInsertResult: any[] = [];
-const mockUpdateResult: any[] = [];
-
-const mockTableProxy = new Proxy({}, {
-  get: (_target, _prop) => (_prop === Symbol.toPrimitive || _prop === 'then')
-    ? undefined
-    : vi.fn().mockImplementation(() => 'column'),
-});
-
 vi.mock('../src/db/schema/index.js', () => ({
   users: new Proxy({}, {
     get: (_target: any, prop: string) => {
@@ -71,14 +51,16 @@ function mockReply() {
 import { authRoutes, authMiddleware } from '../src/routes/auth.js';
 
 // We need a minimal Fastify-like "app" to register routes
+type RouteHandler = (request: any, reply: any) => Promise<unknown> | unknown;
+
 function createMockApp() {
-  const routes: Record<string, Function> = {};
+  const routes: Record<string, RouteHandler> = {};
   return {
-    post: (path: string, optsOrHandler: any, maybeHandler?: Function) => {
+    post: (path: string, optsOrHandler: any, maybeHandler?: RouteHandler) => {
       const handler = typeof optsOrHandler === 'function' ? optsOrHandler : maybeHandler;
       routes[path] = handler;
     },
-    get: (path: string, optsOrHandler: any, maybeHandler?: Function) => {
+    get: (path: string, optsOrHandler: any, maybeHandler?: RouteHandler) => {
       const handler = typeof optsOrHandler === 'function' ? optsOrHandler : maybeHandler;
       routes[path] = handler;
     },

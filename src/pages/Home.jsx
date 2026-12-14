@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef, useCallback } from "react";
 import { Link } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
-import { Sparkles, Volume2, VolumeX, Notebook, Menu, History, Trash2, Plus } from "lucide-react";
+import { Sparkles, Volume2, VolumeX, Notebook, Menu, History, Trash2, Plus, Timer, Gauge } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from "@/components/ui/sheet";
@@ -10,13 +10,23 @@ import ChatInput from "@/components/alpha/ChatInput";
 import PortalRouter from "@/components/portals/PortalRouter";
 import { getAlphaResponse, analyzeResult, welcomeBack } from "@/lib/alphaEngine";
 import { buildEvidenceReport } from "@/lib/report";
+import {
+  loadLearningState, recordAttempt, markLearningStarted, buildMemorySummary,
+  deterministicNextStep, needsDiagnostic, recordKey,
+} from "@/lib/learning";
+import {
+  buildDiagnosticPlan, buildDiagnosticQueue, analyzeDiagnosticResults,
+  buildDiagnosticSummary, subjectQuestionCount,
+} from "@/lib/diagnostic";
 import { speak } from "@/lib/voice";
 import { db } from "@/api/alphaClient";
 
 const API_BASE = import.meta.env.VITE_API_URL || '';
 const HAS_API = !!API_BASE;
+const learningOpts = () => ({ db: HAS_API ? db : null });
 
-// ── Local Storage Helpers (fallback when API unavailable) ──────────────
+// ── Local Storage Helpers (conversation only; learning evidence lives in
+//    learning.js — one persistence path, API source of truth + cache) ────
 const STORAGE_KEY = "alpha_conversation";
 
 function loadLocal() {
@@ -29,8 +39,131 @@ function saveLocal(msgs) {
 }
 
 let _msgId = Date.now();
+
+/**
+ * One chat message. `action` launches a portal (ActionCard shape),
+ * `note_offer` is a saveable note, `report` is an evidence report —
+ * all optional; plain user/Alpha messages carry none of them.
+ *
+ * @typedef {{
+ *   id: string,
+ *   role: string,
+ *   content: string,
+ *   createdAt: string,
+ *   action?: Record<string, unknown> | null,
+ *   action_config?: Record<string, unknown> | null,
+ *   note_offer?: { title?: string, content?: string, concept?: string } | string | null,
+ *   report?: Record<string, unknown> | null,
+ *   attachments?: string[],
+ * }} ChatMessage
+ */
+
+/**
+ * @param {string} role
+ * @param {string} content
+ * @param {Partial<ChatMessage>} [extra]
+ * @returns {ChatMessage}
+ */
 function makeMsg(role, content, extra = {}) {
   return { id: String(++_msgId), role, content, createdAt: new Date().toISOString(), ...extra };
+}
+
+// Explicit user override: the deterministic gates (diagnostic-first,
+// overdue-review-first) yield to these phrases in chat.
+const OVERRIDE_RE = /\b(skip (the )?(diagnostic|review)|ignore (the )?review|new topic anyway|just teach|free chat|skip it|not now)\b/i;
+const STUDY_INTENT_RE = /\b(jamb|waec|neco|maths?|mathematics|physics|chemistry|english|biology|study|learn|prepare|quiz|practice|exam|teach|topic|lesson|start|continue|next)\b/i;
+
+function detectSubject(text) {
+  const t = String(text || "").toLowerCase();
+  if (/\b(maths?|mathematics)\b/.test(t)) return "Mathematics";
+  if (/\bphysics\b/.test(t)) return "Physics";
+  if (/\bchemistry\b/.test(t)) return "Chemistry";
+  if (/\b(use of english|english)\b/.test(t)) return "Use of English";
+  if (/\bbiology\b/.test(t)) return "Biology";
+  if (/\beconomics\b/.test(t)) return "Economics";
+  if (/\bgovernment\b/.test(t)) return "Government";
+  return null;
+}
+
+// Diagnostic entry action: a queue of short per-concept portals sampled
+// across every topic of the subject (diagnostic.js), run through the
+// existing question pipeline — no AI key needed for the flow itself.
+function diagnosticAction(subject, exam, records) {
+  const plan = buildDiagnosticPlan(exam, [subject], records || []);
+  const queue = buildDiagnosticQueue(plan);
+  if (!queue.length) return null;
+  const first = queue[0];
+  return {
+    type: "portal", portal: "diagnostic",
+    concept: first.concept, subject, exam,
+    question_count: first.question_count, duration_minutes: 5,
+    difficulty: "intermediate", assessmentMode: "diagnostic",
+    diagnosticQueue: queue,
+    title: `Diagnostic — ${subject} (${queue.length} concepts, ${queue.length * first.question_count} questions)`,
+    cta: "Start diagnostic",
+  };
+}
+
+function reviewAction(step) {
+  return {
+    type: "portal", portal: "review",
+    concept: step.concept, subject: step.subject, exam: step.exam || "JAMB",
+    question_count: 8, duration_minutes: 10,
+    difficulty: "intermediate", assessmentMode: "review",
+    title: `Review first — ${step.concept}${step.overdueDays ? ` (${step.overdueDays}d overdue)` : ""}`,
+    cta: "Review now",
+  };
+}
+
+// Phase 4 entry actions: full CBT mock + speed drill. Seen questions from
+// every learning record are excluded so mocks/drills never silently repeat.
+function seenQuestionsOf(records) {
+  return [...new Set((records || []).flatMap((r) => r.seen_questions || []))].slice(-2000);
+}
+function mockExamAction(records) {
+  return {
+    type: "portal", portal: "mock_exam",
+    exam: "JAMB", subjects: ["Use of English", "Mathematics", "Chemistry", "Physics"],
+    seenQuestions: seenQuestionsOf(records),
+    title: "Full CBT mock exam", cta: "Start mock",
+  };
+}
+function speedDrillAction(records) {
+  return {
+    type: "portal", portal: "speed_drill",
+    exam: "JAMB", seenQuestions: seenQuestionsOf(records),
+    title: "Speed drill", cta: "Start drill",
+  };
+}
+
+function lessonAction(exam, subject, concept, title) {
+  return {
+    type: "portal", portal: "lesson", concept, subject, exam: exam || "JAMB",
+    question_count: 3, difficulty: "beginner", assessmentMode: "lesson",
+    title: title || `Lesson — ${concept}`, cta: "Start lesson",
+  };
+}
+
+// Map an AI action+config to the portal ActionCard shape.
+function mapAiAction(res, fallback = {}) {
+  if (!res?.action || res.action === "null") return null;
+  if (typeof res.action === "object" && res.action.type === "portal") return res.action;
+  if (typeof res.action !== "string") return null;
+  const cfg = res.action_config || {};
+  const concept = cfg.concept || cfg.subject || cfg.topic || fallback.concept || "English";
+  const subject = cfg.subject || fallback.subject || concept;
+  const exam = cfg.exam || fallback.exam || "JAMB";
+  return {
+    ...cfg, type: "portal", portal: res.action, concept, subject, exam,
+    question_count: cfg.count || cfg.question_count ||
+      (res.action === "exam" ? subjectQuestionCount(exam, subject) : res.action === "diagnostic" ? 10 : 8),
+    duration_minutes: cfg.duration ? Math.round(cfg.duration / 60) : (cfg.duration_minutes || (res.action === "exam" ? 60 : res.action === "quiz" ? 15 : undefined)),
+    difficulty: cfg.difficulty || "intermediate",
+    pattern: cfg.pattern,
+    title: cfg.title || `${res.action.replace(/_/g, " ")} — ${concept}`,
+    cta: cfg.cta,
+    assessmentMode: cfg.assessmentMode || res.action,
+  };
 }
 
 // ── Alpha Thinking Animation ───────────────────────────────────────────
@@ -57,56 +190,78 @@ export default function Home() {
   const [activePortal, setActivePortal] = useState(null);
   const [ttsOn, setTtsOn] = useState(false);
   const [dueReviews, setDueReviews] = useState([]);
+  const [learningRecords, setLearningRecords] = useState([]);
   const [activeMission, setActiveMission] = useState(null);
   const [historyOpen, setHistoryOpen] = useState(false);
   const scrollRef = useRef(null);
   const welcomedRef = useRef(false);
+  const diagnosticRef = useRef(null); // { queue: [...remaining], results: [...] }
 
-  // ── Load Messages ────────────────────────────────────────────────
+  const pushAlpha = useCallback(async (content, extra = {}) => {
+    const msg = makeMsg("alpha", content, extra);
+    if (HAS_API) {
+      try { await db.entities.ConversationMessage.create({ role: "alpha", content, action: msg.action || null, note_offer: msg.note_offer || null, report: msg.report || null, kind: "message" }); } catch {}
+    }
+    setMessages((m) => { const next = [...m, msg]; saveLocal(next); return next; });
+    return msg;
+  }, []);
+
+  // ── Load Messages + learning state (reconciled: API truth, cache fallback)
   const loadMessages = useCallback(async () => {
     try {
+      const state = await loadLearningState(learningOpts()).catch(() => ({ records: [], mistakes: [], dueReviews: [] }));
+      setLearningRecords(state.records);
+      setDueReviews(state.dueReviews);
+
       let list = [];
       if (HAS_API) {
-        try {
-          list = await db.entities.ConversationMessage.list("created_date", 200);
-        } catch {
-          list = loadLocal();
-        }
+        try { list = await db.entities.ConversationMessage.list("created_date", 200); }
+        catch { list = loadLocal(); }
       } else {
         list = loadLocal();
       }
 
       if (list.length === 0) {
+        // New student: diagnostic first, before free chat. They can override
+        // in chat ("skip diagnostic") or pick another subject.
+        const action = diagnosticAction("Mathematics", "JAMB", state.records);
         const greeting = makeMsg("alpha",
-          "Hi, I'm **Alpha** — your personal learning orchestrator. 🌟\n\nTell me what you're preparing for — **JAMB**, **WAEC** or **NECO** — and a subject or topic. Or just say *\"help me prepare for JAMB\"* and I'll take it from here.\n\nI'll teach you, test you, watch how you do, fix your mistakes, and decide what's next. You just keep moving forward."
-        );
+          "Hi, I'm **Alpha** — your personal learning orchestrator. 🌟\n\nBefore we start teaching, I need to see where you actually are. This **Mathematics diagnostic** samples every topic — a few questions per concept — so we build your path from evidence, not guessing.\n\nPreparing for a different subject first? Just say so (e.g. *\"Physics\"*). Want to skip it? Say *\"skip diagnostic\"*.",
+          { action });
         if (HAS_API) {
-          try { await db.entities.ConversationMessage.create({ role: "alpha", content: greeting.content, kind: "message" }); } catch {}
+          try { await db.entities.ConversationMessage.create({ role: "alpha", content: greeting.content, action, kind: "message" }); } catch {}
         }
         setMessages([greeting]);
         saveLocal([greeting]);
       } else {
         setMessages(list);
         saveLocal(list);
-        // Welcome back
         if (!welcomedRef.current && list.length > 0) {
           welcomedRef.current = true;
           (async () => {
+            // Deterministic next step gates the welcome action: overdue weak
+            // concepts are reviewed before any new content.
+            const step = deterministicNextStep(state.records);
+            const forced = step && step.reason === "overdue_weak" ? reviewAction(step) : null;
+            const diag = !forced && state.records.length === 0
+              ? diagnosticAction("Mathematics", "JAMB", state.records) : null;
             try {
-              const memory = JSON.parse(localStorage.getItem("alpha_memory") || '{"records":[],"mistakes":[]}');
-              const res = await welcomeBack({ memorySummary: JSON.stringify(memory), dueReviews: [] });
-              let wbAction = null;
-              if (res.action && res.action !== 'null') {
-                const cfg = res.action_config || {};
-                const fb = cfg.concept || cfg.subject || 'General';
-                wbAction = typeof res.action === 'object' ? res.action : { ...cfg, type: 'portal', portal: res.action, concept: fb, subject: cfg.subject || fb, exam: cfg.exam || 'WAEC', question_count: cfg.count || 8, title: cfg.title || `${String(res.action).replace(/_/g,' ')} — ${fb}` };
+              const res = await welcomeBack({
+                history: list.slice(-10).map((m) => ({ role: m.role, content: m.content })),
+                memorySummary: buildMemorySummary(state, state.dueReviews),
+                dueReviews: state.dueReviews,
+              });
+              const action = forced || diag || mapAiAction(res);
+              await pushAlpha(res.reply || "Welcome back.", { action, report: res.report || null });
+            } catch (e) {
+              if (forced || diag) {
+                await pushAlpha(
+                  forced
+                    ? `Welcome back. **${step.concept}** is ${step.overdueDays}d overdue for review and still weak — we fix that before new content. (Say *"skip review"* if you really want something else.)`
+                    : "Welcome back. Let's start with a quick diagnostic so I can see where you are.",
+                  { action: forced || diag });
               }
-              const msg = makeMsg("alpha", res.reply || "Welcome back.", { action: wbAction, report: res.report || null });
-              if (HAS_API) {
-                try { await db.entities.ConversationMessage.create({ role: "alpha", content: msg.content, action: msg.action, kind: "message" }); } catch {}
-              }
-              setMessages((m) => { const next = [...m, msg]; saveLocal(next); return next; });
-            } catch (e) { /* ignore */ }
+            }
           })();
         }
       }
@@ -116,7 +271,7 @@ export default function Home() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [pushAlpha]);
 
   useEffect(() => { loadMessages(); }, [loadMessages]);
 
@@ -130,79 +285,82 @@ export default function Home() {
     const afterUser = [...messages, userMsg];
     setMessages(afterUser);
     saveLocal(afterUser);
-
-    // Persist to API
     if (HAS_API) {
       try { await db.entities.ConversationMessage.create({ role: "user", content: text, attachments, kind: "message" }); } catch {}
     }
 
-    setThinking(true);
-    try {
-      const memory = JSON.parse(localStorage.getItem("alpha_memory") || '{"records":[],"mistakes":[]}');
-      const memorySummary = JSON.stringify(memory);
-      const history = afterUser.slice(-10).map((m) => ({ role: m.role, content: m.content }));
-      const res = await getAlphaResponse({ userMessage: text, history, memorySummary, attachments });
-      // Map AI action+config to portal ActionCard shape
-      let portalAction = null;
-      if (res.action && res.action !== 'null') {
-        if (typeof res.action === 'object' && res.action.type === 'portal') {
-          portalAction = res.action;
-        } else if (typeof res.action === 'string') {
-          const cfg = res.action_config || {};
-          const fallbackConcept = cfg.concept || cfg.subject || cfg.topic || (cfg.exam ? `${cfg.exam} ${cfg.subject || 'General'}` : null) || 'English';
-          portalAction = {
-            ...cfg,
-            type: 'portal',
-            portal: res.action,
-            concept: fallbackConcept,
-            subject: cfg.subject || fallbackConcept,
-            exam: cfg.exam || 'WAEC',
-            question_count: cfg.count || cfg.question_count || (res.action === 'exam' ? 40 : res.action === 'diagnostic' ? 10 : 8),
-            duration_minutes: cfg.duration ? Math.round(cfg.duration / 60) : (cfg.duration_minutes || (res.action === 'exam' ? 60 : res.action === 'quiz' ? 15 : undefined)),
-            difficulty: cfg.difficulty || 'intermediate',
-            pattern: cfg.pattern,
-            title: cfg.title || `${res.action.replace(/_/g, ' ')} — ${fallbackConcept}`,
-            cta: cfg.cta,
-            assessmentMode: cfg.assessmentMode || res.action,
-          };
+    // Deterministic gates (not just display): overdue weak review and
+    // diagnostic-for-new-subject come before new content / free chat,
+    // unless the student explicitly overrides.
+    const override = OVERRIDE_RE.test(text);
+    if (!override && STUDY_INTENT_RE.test(text)) {
+      const step = deterministicNextStep(learningRecords);
+      if (step && step.reason === "overdue_weak" &&
+          !text.toLowerCase().includes(String(step.concept).toLowerCase())) {
+        await pushAlpha(
+          `Before new content: **${step.concept}** (${step.subject}) is ${step.overdueDays}d overdue and still weak (mastery ${step.mastery_score}%). Reviewing it now is what makes it stick. Say *"skip review"* if you want to override.`,
+          { action: reviewAction(step) });
+        return;
+      }
+      const subject = detectSubject(text);
+      if (subject && needsDiagnostic(learningRecords, "JAMB", subject)) {
+        const action = diagnosticAction(subject, "JAMB", learningRecords);
+        if (action) {
+          await pushAlpha(
+            `New subject — let's diagnose first. This **${subject} diagnostic** samples every topic so your path starts from evidence. Say *"skip diagnostic"* to go straight to chat.`,
+            { action });
+          return;
         }
       }
+    }
+
+    setThinking(true);
+    try {
+      const memorySummary = buildMemorySummary(
+        { records: learningRecords, mistakes: [] }, dueReviews);
+      const history = afterUser.slice(-10).map((m) => ({ role: m.role, content: m.content }));
+      const res = await getAlphaResponse({ userMessage: text, history, memorySummary, attachments });
+      const portalAction = mapAiAction(res);
       const noteOffer = res.note_offer ? { content: res.reply, title: res.action_config?.concept || 'Alpha note', concept: res.action_config?.concept } : null;
-      const alphaMsg = makeMsg("alpha", res.reply || "…", {
-        action: portalAction,
-        action_config: res.action_config || null,
-        note_offer: noteOffer,
-        report: res.report || null,
+      await pushAlpha(res.reply || "…", {
+        action: portalAction, action_config: res.action_config || null,
+        note_offer: noteOffer, report: res.report || null,
       });
-      if (HAS_API) {
-        try { await db.entities.ConversationMessage.create({ role: "alpha", content: alphaMsg.content, action: alphaMsg.action, note_offer: alphaMsg.note_offer, kind: "message" }); } catch {}
-      }
-      setMessages((m) => { const next = [...m, alphaMsg]; saveLocal(next); return next; });
       if (ttsOn) speak(res.reply);
     } catch (e) {
       console.error("Alpha response error:", e);
-      const errMsg = makeMsg("alpha", "I hit a snag: " + (e.message || 'Could not reach Alpha AI. Please check your connection and try again.') + " Let's try that again — could you rephrase?");
-      setMessages((m) => { const next = [...m, errMsg]; saveLocal(next); return next; });
+      await pushAlpha("I hit a snag: " + (e.message || 'Could not reach Alpha AI. Please check your connection and try again.') + " Let's try that again — could you rephrase?");
     } finally {
       setThinking(false);
     }
   };
 
   // ── Handle Portal Action ────────────────────────────────────────
+  const launchPortal = async (action) => {
+    if (action.diagnosticQueue?.length) {
+      diagnosticRef.current = { queue: action.diagnosticQueue.slice(1), results: [] };
+    }
+    let sessionId = String(Date.now());
+    if (HAS_API) {
+      try {
+        const session = await db.entities.PortalSession.create({
+          portal_type: action.portal, concept: action.concept, config: action, status: "active",
+        });
+        sessionId = session.id;
+      } catch {}
+    }
+    setActivePortal({ type: action.portal, config: action, sessionId });
+  };
+
   const handleAction = async (action) => {
     if (!action || action.type !== "portal") return;
 
     let missionState = activeMission;
     if (action.mission) {
       missionState = {
-        id: String(Date.now()),
-        goal: action.mission.goal,
-        exam: action.exam,
-        deadline: action.mission.deadline,
-        total_minutes: action.mission.total_minutes,
-        steps: action.mission.steps,
-        current_step: 0,
-        status: "active",
+        id: String(Date.now()), goal: action.mission.goal, exam: action.exam,
+        deadline: action.mission.deadline, total_minutes: action.mission.total_minutes,
+        steps: action.mission.steps, current_step: 0, status: "active",
       };
       if (HAS_API) {
         try {
@@ -216,94 +374,44 @@ export default function Home() {
       }
       setActiveMission(missionState);
     }
-
-    let sessionId = String(Date.now());
-    if (HAS_API) {
-      try {
-        const session = await db.entities.PortalSession.create({
-          portal_type: action.portal, concept: action.concept, config: action, status: "active",
-        });
-        sessionId = session.id;
-      } catch {}
-    }
-
-    setActivePortal({ type: action.portal, config: action, sessionId });
+    await launchPortal(action);
   };
 
-  // ── Portal Complete ─────────────────────────────────────────────
+  // ── Portal Complete: ONE persistence path via learning.js recordAttempt ──
   const handlePortalComplete = async (result) => {
     const cfg = activePortal.config;
     const portalType = activePortal.type;
+    let outcome = null;
+    let prevRecord = null;
 
-    // Update memory
-    const memory = JSON.parse(localStorage.getItem("alpha_memory") || '{"records":[],"mistakes":[]}');
-    if (!result.learned && !result.aborted && cfg.concept) {
-      const existing = memory.records.find((r) => r.concept === cfg.concept);
-      if (existing) {
-        existing.attempts = (existing.attempts || 0) + 1;
-        existing.correct = (existing.correct || 0) + (result.correct || 0);
-        existing.last_score = result.score || 0;
-        existing.streak = result.score >= 70 ? (existing.streak || 0) + 1 : 0;
-      } else {
-        memory.records.push({
-          concept: cfg.concept, attempts: 1, correct: result.correct || 0,
-          last_score: result.score || 0, streak: result.score >= 70 ? 1 : 0,
-          status: result.score >= 80 ? "mastered" : "learning",
-        });
+    if (result.learned && cfg.concept) {
+      await markLearningStarted(cfg, learningOpts()).catch(() => {});
+    } else if (!result.aborted && result.evidence_recorded) {
+      // Mock/drill portals recorded per-concept timed evidence themselves;
+      // just refresh local state so due reviews/badges reflect it.
+      const state = await loadLearningState(learningOpts()).catch(() => null);
+      if (state) {
+        setLearningRecords(state.records);
+        setDueReviews(state.dueReviews);
       }
-      if (result.mistakes) {
-        result.mistakes.forEach((m) => {
-          memory.mistakes.push({ concept: cfg.concept, pattern: "concept_confusion", date: new Date().toISOString() });
-        });
-      }
-      localStorage.setItem("alpha_memory", JSON.stringify(memory));
-
-      // Persist to API
-      if (HAS_API) {
-        try {
-          const existing = await db.entities.LearningRecord.filter({ concept: cfg.concept }, "-updated_date", 1);
-          if (existing.length > 0) {
-            await db.entities.LearningRecord.update(existing[0].id, {
-              attempts: existing[0].attempts + 1,
-              correct: (existing[0].correct || 0) + (result.correct || 0),
-              last_score: result.score || 0,
-              streak: result.score >= 70 ? (existing[0].streak || 0) + 1 : 0,
-            });
-          } else {
-            await db.entities.LearningRecord.create({
-              concept: cfg.concept, exam: cfg.exam, subject: cfg.subject,
-              status: result.score >= 80 ? "mastered" : "learning",
-              attempts: 1, correct: result.correct || 0,
-              last_score: result.score || 0, streak: result.score >= 70 ? 1 : 0,
-            });
-          }
-        } catch {}
-        // Record mistakes via API
-        if (result.mistakes) {
-          for (const m of result.mistakes) {
-            try {
-              await db.entities.Mistake.create({
-                concept: cfg.concept, question_text: m.question?.question_text || "",
-                student_answer: String(m.student), correct_answer: String(m.correct),
-                pattern: "concept_confusion", portal_type: portalType,
-              });
-            } catch {}
-          }
-        }
-      }
+    } else if (!result.aborted && cfg.concept && (result.total || 0) > 0) {
+      outcome = await recordAttempt(cfg, result, { ...learningOpts(), portalType });
+      prevRecord = outcome.prevRecord;
+      setLearningRecords(outcome.records);
+      setDueReviews(outcome.dueReviews);
     }
 
-    const evidence = buildEvidenceReport(cfg, result, null);
+    const evidence = buildEvidenceReport(cfg, result, prevRecord);
 
-    // Update portal session
     if (HAS_API) {
       try { await db.entities.PortalSession.update(activePortal.sessionId, { status: "completed", result }); } catch {}
     }
 
+    // Mission steps advance only on a real pass — no name-match free pass.
     let missionState = activeMission;
     if (activeMission) {
       const step = activeMission.steps && activeMission.steps[activeMission.current_step];
-      if (step && step.concept === cfg.concept) {
+      if (step && step.concept === cfg.concept && (result.learned || (result.score || 0) >= 80)) {
         const nextStep = activeMission.current_step + 1;
         const done = nextStep >= (activeMission.steps?.length || 0);
         missionState = done ? null : { ...activeMission, current_step: nextStep };
@@ -314,34 +422,116 @@ export default function Home() {
       }
     }
 
+    // Diagnostic queue: move straight to the next sampled concept; at the
+    // end, analyse deterministically and repair missing prerequisites first.
+    if (portalType === "diagnostic" && diagnosticRef.current && !result.aborted) {
+      const diag = diagnosticRef.current;
+      diag.results.push({ concept: cfg.concept, subject: cfg.subject, exam: cfg.exam || "JAMB", result });
+      const next = diag.queue.shift();
+      if (next) {
+        await launchPortal({
+          type: "portal", portal: "diagnostic", concept: next.concept,
+          subject: next.subject, exam: next.exam, question_count: next.question_count,
+          duration_minutes: 5, difficulty: "intermediate", assessmentMode: "diagnostic",
+          title: `Diagnostic — ${next.subject}: ${next.concept}`,
+        });
+        return;
+      }
+      const analysis = analyzeDiagnosticResults(diag.results, cfg.exam || "JAMB");
+      // Adaptive probes: a missed gateway probes its prerequisites before
+      // the diagnostic concludes (once — probes never spawn more probes).
+      if (!diag.probed && analysis.probes?.length) {
+        diag.probed = true;
+        diag.queue.push(...analysis.probes.map((pr) => ({
+          concept: pr.concept, subject: pr.subject, exam: pr.exam || cfg.exam || "JAMB",
+          question_count: pr.question_count || 2,
+        })));
+        const probe = diag.queue.shift();
+        await launchPortal({
+          type: "portal", portal: "diagnostic", concept: probe.concept,
+          subject: probe.subject, exam: probe.exam, question_count: probe.question_count,
+          duration_minutes: 5, difficulty: "beginner", assessmentMode: "diagnostic",
+          title: `Diagnostic probe — ${probe.subject}: ${probe.concept}`,
+        });
+        return;
+      }
+      diagnosticRef.current = null;
+      setActivePortal(null);
+      let action = null;
+      if (analysis.nextStep?.type === "prerequisite_repair") {
+        action = lessonAction(analysis.nextStep.exam, analysis.nextStep.subject,
+          analysis.nextStep.concept,
+          `Repair foundation — ${analysis.nextStep.concept} (needed for ${analysis.nextStep.repairFor})`);
+      } else if (analysis.nextStep?.concept) {
+        action = lessonAction(cfg.exam, analysis.nextStep.subject, analysis.nextStep.concept);
+      }
+      await pushAlpha(
+        `Diagnostic done. ${buildDiagnosticSummary(analysis)}\n\n` +
+        (action
+          ? `We start by repairing the foundation: **${action.concept}**.`
+          : "No weak concepts found — tell me which subject to push next."),
+        { action, report: evidence });
+      return;
+    }
+    if (result.aborted) diagnosticRef.current = null;
+
     setActivePortal(null);
+
+    // Deterministic forcing after a session: failure → repair (prerequisite
+    // first); overdue weak elsewhere → review before new content. These do
+    // not depend on the AI being reachable.
+    const recordsNow = outcome?.records || learningRecords;
+    if (!result.aborted && !result.learned && (result.score ?? 100) < 50 && cfg.concept) {
+      const analysis = analyzeDiagnosticResults(
+        [{ concept: cfg.concept, subject: cfg.subject, exam: cfg.exam || "JAMB", result }], cfg.exam || "JAMB");
+      const repair = analysis.nextStep?.type === "prerequisite_repair"
+        ? lessonAction(analysis.nextStep.exam, analysis.nextStep.subject, analysis.nextStep.concept,
+            `Repair foundation — ${analysis.nextStep.concept} (needed for ${cfg.concept})`)
+        : lessonAction(cfg.exam, cfg.subject, cfg.concept, `Relearn — ${cfg.concept}`);
+      await pushAlpha(
+        `That was ${result.score}% on **${cfg.concept}** — we don't move on from a gap like that. ` +
+        (analysis.nextStep?.type === "prerequisite_repair"
+          ? `The foundation under it (**${repair.concept}**) is missing, so we repair that first.`
+          : `We relearn it properly, then retest.`),
+        { action: repair, report: evidence });
+      return;
+    }
+    const step = deterministicNextStep(recordsNow, {
+      excludeKey: recordKey(cfg.exam, cfg.subject, cfg.concept),
+    });
+    const sessionLabel = result.summary_label || cfg.concept || cfg.title || portalType;
+    if (step && step.reason === "overdue_weak") {
+      await pushAlpha(
+        `Good work on **${sessionLabel}** (${result.score}%). Next is non-negotiable review: **${step.concept}** is ${step.overdueDays}d overdue and still weak. Say *"skip review"* to override.`,
+        { action: reviewAction(step), report: evidence });
+      return;
+    }
+
     setThinking(true);
     try {
-      const memorySummary = JSON.stringify(memory);
-      const res = await analyzeResult({ portalType, config: cfg, result, evidence, memorySummary, mission: missionState });
-      const acfg = res.action_config || {};
-      let nextAction = null;
-      if (res.action && res.action !== 'null') {
-        const fb2 = acfg.concept || acfg.subject || cfg.concept || 'General';
-        nextAction = typeof res.action === 'object' ? res.action : { ...acfg, type: 'portal', portal: res.action, concept: fb2, subject: acfg.subject || fb2, exam: acfg.exam || cfg.exam || 'WAEC', question_count: acfg.count || 8, title: acfg.title || `${String(res.action).replace(/_/g,' ')} — ${fb2}` };
-      }
-      const note2 = res.note_offer ? { content: res.reply, title: acfg.concept || cfg.concept, concept: cfg.concept } : null;
-      const msg = makeMsg("alpha", res.reply || "Nice work. What's next?", {
+      const memorySummary = buildMemorySummary({ records: recordsNow, mistakes: outcome?.mistakes || [] }, outcome?.dueReviews || dueReviews);
+      const res = await analyzeResult({
+        portalType, concept: cfg.concept || sessionLabel, results: result, history: [],
+        config: cfg, result, evidence, memorySummary, mission: missionState,
+      });
+      const nextAction = mapAiAction(res, cfg);
+      const note2 = res.note_offer ? { content: res.reply, title: res.action_config?.concept || cfg.concept, concept: cfg.concept } : null;
+      await pushAlpha(res.reply || "Nice work. What's next?", {
         action: nextAction, note_offer: note2, report: evidence,
       });
-      if (HAS_API) {
-        try { await db.entities.ConversationMessage.create({ role: "alpha", content: msg.content, action: msg.action, report: evidence, kind: "message" }); } catch {}
-      }
-      setMessages((m) => { const next = [...m, msg]; saveLocal(next); return next; });
       if (ttsOn) speak(res.reply);
     } catch (e) {
       console.error("Post-portal analysis error:", e);
+      await pushAlpha(`Session recorded: **${sessionLabel}** — ${result.score}%` +
+        (outcome ? `, mastery now ${outcome.record.mastery_score}% (${outcome.record.status}), next review ${new Date(outcome.record.next_review).toLocaleDateString()}.` : "."),
+        { report: evidence });
     } finally {
       setThinking(false);
     }
   };
 
   const handlePortalExit = async () => {
+    diagnosticRef.current = null;
     if (HAS_API && activePortal?.sessionId) {
       try { await db.entities.PortalSession.update(activePortal.sessionId, { status: "abandoned" }); } catch {}
     }
@@ -363,7 +553,7 @@ export default function Home() {
   const handleNewChat = () => {
     if (confirm('Start a new chat? Current conversation will be kept in history.')) {
       localStorage.setItem(STORAGE_KEY, JSON.stringify([]));
-      setMessages([makeMsg("alpha", "Hi, I'm **Alpha** — your personal learning orchestrator. 🌟\n\nTell me what you're preparing for — **JAMB**, **WAEC** or **NECO** — and a subject or topic. Or just say *\"help me prepare for JAMB\"* and I'll take it from here.")]);
+      setMessages([makeMsg("alpha", "Hi, I'm **Alpha** — your personal learning orchestrator. 🌟\n\nAlpha Study is built for **JAMB (UTME)** first — tell me your subjects (Use of English plus three others) or just say *\"help me prepare for JAMB\"* and I'll take it from here. (WAEC/NECO support is not here yet — I won't pretend otherwise.)")]);
       setHistoryOpen(false);
     }
   };
@@ -371,7 +561,11 @@ export default function Home() {
     if (confirm('Clear all history? This cannot be undone.')) {
       localStorage.removeItem(STORAGE_KEY);
       localStorage.removeItem('alpha_memory');
+      localStorage.removeItem('alpha_learning_records_v1');
+      localStorage.removeItem('alpha_learning_mistakes_v1');
       setMessages([]);
+      setLearningRecords([]);
+      setDueReviews([]);
       setHistoryOpen(false);
       loadMessages();
     }
@@ -400,6 +594,14 @@ export default function Home() {
             </Badge>
           )}
           {dueReviews.length > 0 && <Badge variant="secondary">{dueReviews.length} due for review</Badge>}
+          <button className="h-8 px-2 inline-flex items-center rounded-md text-sm hover:bg-accent transition" title="Speed drill — train at real UTME pace"
+            onClick={() => handleAction(speedDrillAction(learningRecords))}>
+            <Gauge className="w-4 h-4" /><span className="hidden sm:inline ml-1">Drill</span>
+          </button>
+          <button className="h-8 px-2 inline-flex items-center rounded-md text-sm hover:bg-accent transition" title="Full CBT mock — 180 questions, 120 minutes, /400"
+            onClick={() => handleAction(mockExamAction(learningRecords))}>
+            <Timer className="w-4 h-4" /><span className="hidden sm:inline ml-1">Mock</span>
+          </button>
           <Button variant="ghost" size="icon" onClick={() => setTtsOn((v) => !v)} title="Toggle Alpha's voice">
             {ttsOn ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4" />}
           </Button>

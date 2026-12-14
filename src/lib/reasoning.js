@@ -26,17 +26,13 @@ export function shouldAskReasoning(question, questionIndex, context) {
     diagnosticPhase = false,
   } = context || {};
 
-  // In strict exam mode, reasoning is only used at key decision points
+  // Exam conditions are never interrupted. A reasoning checkpoint mid-paper
+  // (timer running) is anti-CBT: real UTME has no such pause, and it trains
+  // a rhythm that does not exist on exam day. Reasoning evidence is gathered
+  // in practice/diagnostic/review modes instead. This holds for every
+  // question — advanced difficulty and mid-paper position included.
   if (assessmentMode === 'exam' || assessmentMode === 'mastery_check') {
-    // Only ask reasoning on ~20% of questions in strict modes
-    // Focus on high-difficulty and prerequisite questions
-    if (question.difficulty === 'advanced' || question.difficulty === 'challenge') {
-      return { required: true, reason: 'High-difficulty question in strict mode', priority: 'high' };
-    }
-    if (questionIndex === Math.floor(questionCount / 2)) {
-      return { required: true, reason: 'Mid-assessment calibration check', priority: 'medium' };
-    }
-    return { required: false, reason: 'Strict mode — minimal interruption', priority: 'low' };
+    return { required: false, reason: 'Exam mode — never interrupted', priority: 'low' };
   }
 
   // Diagnostic mode: ask reasoning on more questions for deeper evidence
@@ -97,12 +93,31 @@ export function shouldAskReasoning(question, questionIndex, context) {
 }
 
 /**
- * Count consecutive correct answers before the current index
+ * Was this previous answer correct? Accepts every shape callers use:
+ * { correct }, { isCorrect }, { selected, correct_index/correctAnswer },
+ * or a bare boolean. (The live QuestionRunner previously passed its
+ * reasoning-transcript map, which has none of these fields, so the
+ * consecutive-correct trigger could never fire in the real app.)
+ */
+function wasCorrect(entry) {
+  if (entry == null) return false;
+  if (typeof entry === 'boolean') return entry;
+  if (typeof entry.correct === 'boolean') return entry.correct;
+  if (typeof entry.isCorrect === 'boolean') return entry.isCorrect;
+  const selected = entry.selected ?? entry.selectedAnswer ?? entry.student;
+  const key = entry.correct_index ?? entry.correctIndex ?? entry.correctAnswer;
+  return selected != null && key != null && selected === key;
+}
+
+/**
+ * Count consecutive correct answers immediately before the current index.
+ * `previousAnswers` may be an index-keyed object or an array.
  */
 function countRecentCorrect(previousAnswers, currentIndex) {
+  if (!previousAnswers) return 0;
   let count = 0;
   for (let i = currentIndex - 1; i >= 0; i--) {
-    if (previousAnswers[i] && previousAnswers[i].correct) {
+    if (wasCorrect(previousAnswers[i])) {
       count++;
     } else {
       break;
@@ -479,9 +494,12 @@ export function analyzeAllReasoning(questionResults) {
     if (!qr.reasoningRequired) continue;
     totalReasoningRequired++;
 
-    if (!qr.reasoning || qr.reasoning.trim().length === 0) {
-      totalReasoningProvided++;
+    if (!qr.reasoning || typeof qr.reasoning !== 'string' || qr.reasoning.trim().length === 0) {
+      // Empty/skipped reasoning counts as required-but-not-provided.
+      // (Previously this branch incremented totalReasoningProvided, so a
+      // student who explained nothing scored 100% completion.)
       const analysis = categorizeNoReasoning(qr.isCorrect);
+      if (analysis.category.key === 'guess') guessCount++;
       reasoningDetails.push({
         questionIndex: qr.questionIndex,
         analysis,
@@ -520,11 +538,11 @@ export function analyzeAllReasoning(questionResults) {
 
   // Overall reasoning quality score (0-100)
   const reasoningScore = totalReasoningRequired > 0
-    ? Math.round(
+    ? Math.max(0, Math.min(100, Math.round(
         (strongReasoningCount / totalReasoningRequired) * 100 -
         (misconceptionCount / totalReasoningRequired) * 30 -
         (guessCount / totalReasoningRequired) * 20
-      )
+      )))
     : null;
 
   // Determine understanding level

@@ -121,6 +121,17 @@ export const learningRecords = pgTable('learning_records', {
   lastScore: real('last_score').notNull().default(0),
   masteryScore: real('mastery_score').notNull().default(0),
   streak: integer('streak').notNull().default(0),
+  // Session/timed mastery evidence. These used to live only in the
+  // browser localStorage cache (learning.js CACHE_ONLY_FIELDS), so a new
+  // device/browser silently reset the evidence mastery is derived from.
+  // They are DB columns now; the cache is only an offline fallback.
+  sessions: integer('sessions').notNull().default(0),
+  timedQuestions: integer('timed_questions').notNull().default(0),
+  timedCorrect: integer('timed_correct').notNull().default(0),
+  weightedQuestions: real('weighted_questions').notNull().default(0),
+  weightedCorrect: real('weighted_correct').notNull().default(0),
+  patternCleanCounts: jsonb('pattern_clean_counts')
+    .$type<Record<string, number>>().default({}),
   lastReviewed: timestamp('last_reviewed', { withTimezone: true }),
   nextReview: timestamp('next_review', { withTimezone: true }),
   preferredStyle: varchar('preferred_style', { length: 255 }),

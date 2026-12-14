@@ -73,14 +73,24 @@ describe('Reasoning Checkpoint Selection', () => {
     expect(result.required).toBe(false);
   });
 
-  it('should still ask reasoning on advanced questions in exam mode', async () => {
+  it('never interrupts exam mode — not even for advanced questions', async () => {
     const { shouldAskReasoning } = await import('../../src/lib/reasoning.js');
     const advancedQ = { ...sampleQuestion, difficulty: 'advanced' };
-    const result = shouldAskReasoning(advancedQ, 5, {
-      assessmentMode: 'exam',
-      questionCount: 20,
-    });
-    expect(result.required).toBe(true);
+    for (const assessmentMode of ['exam', 'mastery_check']) {
+      for (let i = 0; i < 20; i++) {
+        const result = shouldAskReasoning(advancedQ, i, {
+          assessmentMode,
+          questionCount: 20,
+          suspiciousFastAnswer: true,
+          answerChangedCount: 5,
+          conceptMasteryLevel: 'needs_review',
+          previousAnswers: {
+            0: { correct: true }, 1: { correct: true }, 2: { correct: true },
+          },
+        });
+        expect(result.required).toBe(false);
+      }
+    }
   });
 
   it('should ask more reasoning in diagnostic mode', async () => {
@@ -260,7 +270,10 @@ describe('Batch Reasoning Analysis', () => {
 
     const result = analyzeAllReasoning(questionResults);
     expect(result.totalReasoningRequired).toBe(3);
-    expect(result.totalReasoningProvided).toBe(3);
+    // Q2's reasoning is empty: required but NOT provided (audit bug fix —
+    // this previously asserted 3, encoding the bug).
+    expect(result.totalReasoningProvided).toBe(2);
+    expect(result.reasoningCompletionRate).toBe(67);
     expect(result.strongReasoningCount).toBeGreaterThanOrEqual(1);
     expect(result.understandingLevel).toBeDefined();
     expect(result.summary).toBeDefined();
@@ -351,5 +364,103 @@ describe('Assessment Modes', () => {
       diagnosticPhase: true,
     });
     expect(result.required).toBe(true);
+  });
+});
+
+// ============================================================================
+// Regression tests (audit bugs): empty reasoning, consecutive-correct
+// trigger, exam-mode interruption
+// ============================================================================
+
+describe('Reasoning audit regressions', () => {
+  const q = {
+    question_text: 'What is 2 + 2?',
+    options: ['3', '4', '5', '6'],
+    correct_index: 1,
+    difficulty: 'intermediate',
+    concept: 'Arithmetic',
+  };
+
+  it('empty reasoning is required-but-not-provided, never counted as provided', async () => {
+    const { analyzeAllReasoning } = await import('../../src/lib/reasoning.js');
+    const result = analyzeAllReasoning([
+      { reasoningRequired: true, reasoning: '', isCorrect: true, questionIndex: 0, question: q },
+      { reasoningRequired: true, reasoning: '   ', isCorrect: false, questionIndex: 1, question: q },
+      { reasoningRequired: true, reasoning: undefined, isCorrect: true, questionIndex: 2, question: q },
+    ]);
+    expect(result.totalReasoningRequired).toBe(3);
+    expect(result.totalReasoningProvided).toBe(0);
+    expect(result.reasoningCompletionRate).toBe(0);
+    expect(result.guessCount).toBe(2); // correct + no reasoning = possible guess
+  });
+
+  it('provided reasoning still counts, and completion rate is honest', async () => {
+    const { analyzeAllReasoning } = await import('../../src/lib/reasoning.js');
+    const result = analyzeAllReasoning([
+      {
+        reasoningRequired: true, isCorrect: true, questionIndex: 0, question: q,
+        reasoning: 'Because 2 + 2 = 4 by addition of the two values.',
+      },
+      { reasoningRequired: true, reasoning: '', isCorrect: true, questionIndex: 1, question: q },
+    ]);
+    expect(result.totalReasoningProvided).toBe(1);
+    expect(result.reasoningCompletionRate).toBe(50);
+  });
+
+  it('consecutive-correct trigger fires from {selected, correct} answers', async () => {
+    const { shouldAskReasoning } = await import('../../src/lib/reasoning.js');
+    // Index 7 of 16: no first/mid/periodic trigger applies, so only the
+    // consecutive-correct trigger can require reasoning here.
+    const previousAnswers = {
+      4: { selected: 1, correct: true },
+      5: { selected: 1, correct: true },
+      6: { selected: 1, correct: true },
+    };
+    const result = shouldAskReasoning(q, 7, {
+      assessmentMode: 'practice', questionCount: 16, previousAnswers,
+    });
+    expect(result.required).toBe(true);
+    expect(result.reason).toMatch(/Consecutive correct/);
+  });
+
+  it('consecutive-correct trigger accepts selected-vs-key and array shapes', async () => {
+    const { shouldAskReasoning } = await import('../../src/lib/reasoning.js');
+    const byKey = {
+      4: { selected: 1, correct_index: 1 },
+      5: { selectedAnswer: 1, correctAnswer: 1 },
+      6: { isCorrect: true },
+    };
+    expect(shouldAskReasoning(q, 7, {
+      assessmentMode: 'practice', questionCount: 16, previousAnswers: byKey,
+    }).required).toBe(true);
+
+    const asArray = [undefined, undefined, undefined, undefined,
+      { correct: true }, { correct: true }, { correct: true }];
+    expect(shouldAskReasoning(q, 7, {
+      assessmentMode: 'practice', questionCount: 16, previousAnswers: asArray,
+    }).required).toBe(true);
+  });
+
+  it('a wrong or missing answer breaks the consecutive-correct streak', async () => {
+    const { shouldAskReasoning } = await import('../../src/lib/reasoning.js');
+    const broken = {
+      4: { selected: 1, correct: true },
+      5: { selected: 0, correct: false },
+      6: { selected: 1, correct: true },
+    };
+    expect(shouldAskReasoning(q, 7, {
+      assessmentMode: 'practice', questionCount: 16, previousAnswers: broken,
+    }).required).toBe(false);
+
+    // The old live shape (transcript map, no correctness) must not
+    // fabricate a streak either.
+    const transcriptsOnly = {
+      4: { transcript: 'because', required: true },
+      5: { transcript: 'because', required: true },
+      6: { transcript: 'because', required: true },
+    };
+    expect(shouldAskReasoning(q, 7, {
+      assessmentMode: 'practice', questionCount: 16, previousAnswers: transcriptsOnly,
+    }).required).toBe(false);
   });
 });
