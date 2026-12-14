@@ -25,6 +25,10 @@ import { shouldAskReasoning } from "@/lib/reasoning";
 import { getRecognition } from "@/lib/voice";
 import { createSubmitGuard } from "@/lib/submitGuard";
 import { correctLine } from "@/lib/fun";
+import {
+  CONFIDENCE_LEVELS, isConfidenceMode, recordConfidence,
+  calibrationStats, calibrationLine,
+} from "@/lib/confidence";
 
 function Stat({ label, value }) {
   return (
@@ -224,6 +228,7 @@ export default function QuestionRunner({ config, onComplete }) {
     examEnvironment = null,
     tutorEnabled: tutorEnabledConfig,
     questions: injectedQuestions = null,
+    portal: configPortal = null,
   } = config;
   const question_count = configuredCount || countAlias || 8;
   // PortalRouter sets duration_seconds at real pace (~40s/question for
@@ -234,6 +239,10 @@ export default function QuestionRunner({ config, onComplete }) {
   // Tutoring (hint ladder, Socratic checks, immediate feedback) exists ONLY
   // in practice-like modes. Exam/mastery/quiz/diagnostic stay strict.
   const tutorEnabled = !strictMode && (tutorEnabledConfig ?? isTutorMode(assessmentMode));
+  // Confidence tap (Sure/Unsure/Guessing before checking): practice/quiz-like
+  // modes only. NEVER in mock_exam or other timed-exam modes — exam pace is
+  // not slowed for metadata (confidence.js owns the mode list).
+  const showConfidenceTap = isConfidenceMode({ assessmentMode, portal: configPortal });
   const [questions, setQuestions] = useState(null);
   const [phase, setPhase] = useState("ready");
   const [idx, setIdx] = useState(0);
@@ -266,6 +275,41 @@ export default function QuestionRunner({ config, onComplete }) {
   const [checkStateByIdx, setCheckStateByIdx] = useState({}); // idx -> 'correct'|'wrong'|'revealed'
   const [combo, setCombo] = useState(0); // consecutive unaided correct (tutor mode)
   const assistanceRef = useRef({}); // idx -> { hintLevel, retries, revealed }
+
+  // Confidence calibration state: per-question tap (default null = untagged,
+  // zero friction — Check/Next/Submit never wait on it), the entries already
+  // persisted this session (tutor checks), and which indices are recorded so
+  // a retry/recheck/resubmit can never double-count an answer.
+  const [confidenceByIdx, setConfidenceByIdx] = useState({});
+  const confidenceByIdxRef = useRef({});
+  const [sessionConfidence, setSessionConfidence] = useState([]);
+  const sessionConfidenceRef = useRef([]);
+  const recordedConfidenceRef = useRef(new Set());
+
+  const confidenceEntryFor = useCallback((index, isCorrect) => {
+    const level = confidenceByIdxRef.current[index];
+    if (!level || recordedConfidenceRef.current.has(index)) return null;
+    const a = assistanceRef.current[index];
+    return {
+      level,
+      correct: Boolean(isCorrect),
+      concept, subject, exam,
+      questionText: questions?.[index]?.question_text || null,
+      assisted: Boolean(a?.hintLevel || a?.retries || a?.revealed),
+    };
+  }, [concept, subject, exam, questions]);
+
+  // Persist one tagged answer exactly once (tutor first-check path).
+  const recordConfidenceOnce = useCallback((index, isCorrect) => {
+    const entry = confidenceEntryFor(index, isCorrect);
+    if (!entry) return null;
+    const saved = recordConfidence(entry);
+    if (!saved) return null;
+    recordedConfidenceRef.current.add(index);
+    sessionConfidenceRef.current = [...sessionConfidenceRef.current, saved];
+    setSessionConfidence(sessionConfidenceRef.current);
+    return saved;
+  }, [confidenceEntryFor]);
 
   // Submit must NEVER silently do nothing. Early submit (before the
   // timer ends) and timeout auto-submit take this same path: grade,
@@ -300,6 +344,44 @@ export default function QuestionRunner({ config, onComplete }) {
         result.startedAt = startedAt.current ? new Date(startedAt.current).toISOString() : null;
         result.question_ids = questions.map((q) => q.id).filter(Boolean);
         result.confidence = confidence;
+        // Confidence calibration: tagged answers not yet recorded (quiz mode,
+        // or practice answers never checked) are graded against the final
+        // answers. Stats ride in the result for the results screen; entries
+        // persist only AFTER onComplete succeeds, so a failed submit + retry
+        // (possibly with changed answers) can never double-count or log
+        // answers that were never submitted. Tutor-checked answers were
+        // already recorded at first check and are excluded via the guard set.
+        // Calibration must NEVER break submit: any failure here degrades to
+        // "no calibration data", the graded result still goes through.
+        let pendingConfidence = [];
+        try {
+          pendingConfidence = showConfidenceTap
+            ? questions
+                .map((q, i) => (arr[i] === undefined || arr[i] === null
+                  ? null
+                  : confidenceEntryFor(i, arr[i] === q.correct_index)))
+                .filter(Boolean)
+            : [];
+          const sessionCalibration = calibrationStats(
+            [...sessionConfidenceRef.current, ...pendingConfidence]);
+          result.confidenceByQuestion = { ...confidenceByIdxRef.current };
+          result.calibration = sessionCalibration;
+          result.calibrationLine = calibrationLine(sessionCalibration);
+        } catch {
+          pendingConfidence = [];
+          result.confidenceByQuestion = {};
+          result.calibration = null;
+          result.calibrationLine = null;
+        }
+        // Tag mistakes with the student's stated confidence so the mistake
+        // notebook can classify guess/confident-wrong (extra fields only —
+        // existing mistake consumers are unaffected).
+        result.mistakes = result.mistakes.map((m) => {
+          const qi = questions.indexOf(m.question);
+          return qi >= 0 && confidenceByIdxRef.current[qi]
+            ? { ...m, confidence: confidenceByIdxRef.current[qi] }
+            : m;
+        });
         // Honest set size: a short set is labelled, never passed off as full.
         result.requested_count = questionMeta?.requested ?? question_count;
         result.delivered_count = questions.length;
@@ -312,6 +394,12 @@ export default function QuestionRunner({ config, onComplete }) {
         result.reasoningAnalysis = null; // Will be computed by caller
         result.assessmentMode = assessmentMode;
         await onComplete(result);
+        // Submit landed — now persist the pending confidence entries.
+        for (const entry of pendingConfidence) {
+          const saved = recordConfidence(entry);
+          if (saved) sessionConfidenceRef.current = [...sessionConfidenceRef.current, saved];
+        }
+        if (pendingConfidence.length) setSessionConfidence(sessionConfidenceRef.current);
         submitGuard.current.succeed();
       } catch (e) {
         submitGuard.current.fail();
@@ -324,7 +412,7 @@ export default function QuestionRunner({ config, onComplete }) {
         setSubmitting(false);
       }
     },
-    [questions, onComplete, idx, confidence, assessmentMode, questionMeta, question_count, paceSecondsPerQuestion, isExamPace]
+    [questions, onComplete, idx, confidence, assessmentMode, questionMeta, question_count, paceSecondsPerQuestion, isExamPace, showConfidenceTap, confidenceEntryFor]
   );
 
   useEffect(() => {
@@ -463,6 +551,19 @@ export default function QuestionRunner({ config, onComplete }) {
     // Combo counts consecutive UNAIDED correct only; help or a miss resets it.
     setCombo((c) => (correct && !assisted ? c + 1 : 0));
     setCheckStateByIdx((c) => ({ ...c, [idx]: correct ? 'correct' : 'wrong' }));
+    // First check is the calibrated event: confidence was stated before the
+    // feedback, so record it now (retry/recheck cannot re-record — guard set).
+    if (showConfidenceTap) recordConfidenceOnce(idx, correct);
+  };
+
+  // Optional confidence tap: tapping the active level again clears it back
+  // to untagged (null). Never gates Check/Next/Submit.
+  const tapConfidence = (level) => {
+    const next = { ...confidenceByIdxRef.current };
+    if (next[idx] === level) delete next[idx];
+    else next[idx] = level;
+    confidenceByIdxRef.current = next;
+    setConfidenceByIdx(next);
   };
 
   const retryAfterWrong = () => {
@@ -690,6 +791,41 @@ export default function QuestionRunner({ config, onComplete }) {
             ))}
           </div>
 
+          {/* Confidence tap — optional, before checking, practice/quiz only.
+              Never shown in mock_exam/timed-exam modes, never blocks progress. */}
+          {showConfidenceTap && answers[idx] !== undefined && !checkStateByIdx[idx] && (
+            <div className="mt-4 flex flex-wrap items-center gap-2">
+              <span className="text-xs text-muted-foreground">
+                How sure are you? <span className="text-[10px]">(optional — won't affect your score)</span>
+              </span>
+              {CONFIDENCE_LEVELS.map(({ id, label }) => (
+                <button
+                  key={id}
+                  type="button"
+                  aria-pressed={confidenceByIdx[idx] === id}
+                  onClick={() => tapConfidence(id)}
+                  className={`text-xs font-semibold px-3.5 min-h-11 rounded-full border transition active:scale-[0.98] ${
+                    confidenceByIdx[idx] === id
+                      ? "bg-indigo-600 text-white border-indigo-600"
+                      : "bg-card hover:border-indigo-300"
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          )}
+
+          {/* Session calibration so far (tutor feedback area) — only once
+              enough tagged answers exist to say something honest. The full
+              line also rides in the submit result for the results screen. */}
+          {showConfidenceTap && checkStateByIdx[idx] && sessionConfidence.length >= 3 &&
+            calibrationLine(sessionConfidence) && (
+            <p aria-live="polite" className="mt-3 text-xs text-indigo-800 bg-indigo-50 border border-indigo-200 rounded-xl px-3 py-2">
+              {calibrationLine(sessionConfidence)}
+            </p>
+          )}
+
           {/* Tutor layer — practice-like modes only, never in exam/mastery */}
           {tutorEnabled && (
             <div>
@@ -850,6 +986,10 @@ function getModeLabel(mode) {
     mastery_check: "Mastery Check",
     challenge: "Challenge",
     review: "Review",
+    mock_exam: "Mock Exam",
+    speed_drill: "Speed Drill",
+    lesson: "Lesson Check",
+    mistake_clinic: "Mistake Clinic",
   };
   return labels[mode] || "Assessment";
 }

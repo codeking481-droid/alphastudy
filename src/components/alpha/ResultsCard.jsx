@@ -54,6 +54,9 @@ export default function ResultsCard({ report, action = null, onAction = null }) 
           </div>
         )}
       </div>
+      {report.calibrationLine && (
+        <p className="text-xs text-indigo-700 bg-indigo-50 border border-indigo-100 rounded-xl px-3 py-2">{report.calibrationLine}</p>
+      )}
       {report.patterns && report.patterns.length > 0 && (
         <div className="space-y-1">
           <div className="text-xs font-medium flex items-center gap-1">

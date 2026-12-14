@@ -125,6 +125,7 @@ export function buildEvidenceReport(config, result, prevRecord) {
     unanswered: result.unanswered || 0,
     concepts: [config.concept],
     patterns: topPatterns,
+    calibrationLine: result.calibrationLine || null,
     avgTimeSec: Math.round(avgTime),
     timeProblem,
     improvement,

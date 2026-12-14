@@ -105,3 +105,20 @@
 @media (prefers-reduced-motion: reduce) {
   .fun-shake, .fun-pop { animation: none; }
 }
+
+/* Accessibility toggles (src/lib/a11y.js + A11yToggle.jsx) — scoped to
+   <html> classes only, persisted per phone. Large text scales the root
+   font size so rem-based Tailwind sizing grows with it; easy-read adds
+   letter/word/line spacing and a plainer font stack. */
+html.a11y-large-text {
+  font-size: 112.5%;
+}
+html.a11y-dyslexia body {
+  letter-spacing: 0.04em;
+  word-spacing: 0.08em;
+  line-height: 1.7;
+  font-family: Verdana, Tahoma, "Segoe UI", ui-sans-serif, system-ui, sans-serif;
+}
+html.a11y-dyslexia body :where(p, li, label, button, a) {
+  line-height: 1.6;
+}

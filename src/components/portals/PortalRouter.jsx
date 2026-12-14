@@ -5,7 +5,8 @@ const QuestionRunner = lazy(() => import("./QuestionRunner"));
 const LessonPortal = lazy(() => import("./LessonPortal"));
 const MockExamPortal = lazy(() => import("./MockExamPortal"));
 const SpeedDrillPortal = lazy(() => import("./SpeedDrillPortal"));
-import { ListChecks, FileText, Stethoscope, RefreshCw, Swords, ClipboardCheck, ShieldCheck, Timer, Gauge } from "lucide-react";
+const FlashcardsPortal = lazy(() => import("./FlashcardsPortal"));
+import { ListChecks, FileText, Stethoscope, RefreshCw, Swords, ClipboardCheck, ShieldCheck, Timer, Gauge, Layers } from "lucide-react";
 import { questionsForSubject, secondsPerQuestion, UTME_GEOMETRY } from "@/lib/curriculum";
 
 const META = {
@@ -19,6 +20,7 @@ const META = {
   mastery_check: { icon: ShieldCheck, accent: "indigo" },
   mock_exam: { icon: Timer, accent: "rose" },
   speed_drill: { icon: Gauge, accent: "amber" },
+  flashcards: { icon: Layers, accent: "indigo" },
 };
 
 // Real UTME pace: 180 questions / 120 minutes = ~40 seconds per question.
@@ -148,6 +150,17 @@ export default function PortalRouter({ portal, onComplete, onExit }) {
         onExit={onExit}
       >
         <Suspense fallback={<div className="p-10 text-center text-muted-foreground">Alpha is preparing your drill…</div>}><SpeedDrillPortal config={{ ...config, seenQuestions }} onComplete={onComplete} /></Suspense>
+      </PortalShell>
+    );
+  }
+
+  if (type === "flashcards") {
+    const m = META.flashcards;
+    return (
+      <PortalShell title={config.title || "Flashcards"} subtitle={config.subject || "Recall practice + formula sheets"} icon={m.icon} accent={m.accent} onExit={onExit}>
+        <Suspense fallback={<div className="p-10 text-center text-muted-foreground">Alpha is shuffling your cards…</div>}>
+          <FlashcardsPortal mistakes={config.mistakes || []} records={config.records || []} config={config} onComplete={onComplete} onExit={onExit} />
+        </Suspense>
       </PortalShell>
     );
   }
